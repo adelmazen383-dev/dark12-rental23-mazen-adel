@@ -105,6 +105,8 @@ class BookingController extends Controller
 
     public function verifyReceipt(Booking $booking, BookingReceipt $receipt)
     {
+        abort_unless($receipt->booking_id === $booking->id, 404);
+
         $receipt->update([
             'status' => 'verified',
             'verified_at' => now(),
@@ -118,6 +120,8 @@ class BookingController extends Controller
 
     public function rejectReceipt(Request $request, Booking $booking, BookingReceipt $receipt)
     {
+        abort_unless($receipt->booking_id === $booking->id, 404);
+
         $request->validate([
             'rejection_reason' => 'required|string|max:500',
         ]);

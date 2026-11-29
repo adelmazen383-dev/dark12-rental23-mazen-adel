@@ -161,12 +161,20 @@ class DashboardController extends Controller
     public function subscribePush(Request $request)
     {
         $validated = $request->validate([
-            'endpoint' => 'required|string|max:2000',
-            'keys.p256dh' => 'required|string',
-            'keys.auth' => 'required|string',
-            'contentEncoding' => 'nullable|string|max:30',
+            'endpoint' => 'required|url|max:2000',
+            'keys.p256dh' => 'required|string|max:500',
+            'keys.auth' => 'required|string|max:500',
+            'contentEncoding' => 'nullable|string|in:aes128gcm,aesgcm|max:30',
             'device_label' => 'nullable|string|max:100',
         ]);
+
+        if (!\App\Services\WebPushService::isValidPushEndpoint($validated['endpoint'])) {
+            \App\Services\AuditService::log('security_ssrf_push_endpoint_blocked', auth()->user(), null, [
+                'endpoint_host' => parse_url($validated['endpoint'], PHP_URL_HOST),
+                'ip' => $request->ip(),
+            ]);
+            return response()->json(['success' => false, 'message' => 'عنوان نقطة الإشعار غير مدعوم.'], 422);
+        }
 
         $sub = \App\Services\WebPushService::saveSubscription(
             auth()->user(),

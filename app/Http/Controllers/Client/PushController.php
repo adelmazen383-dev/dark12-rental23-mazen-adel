@@ -27,14 +27,33 @@ class PushController extends Controller
     public function subscribe(Request $request)
     {
         $validated = $request->validate([
-            'endpoint' => 'required|string|max:2000',
+            'endpoint' => 'required|url|max:2000',
             'keys.p256dh' => 'required|string|max:500',
             'keys.auth' => 'required|string|max:500',
-            'contentEncoding' => 'nullable|string|max:30',
+            'contentEncoding' => 'nullable|string|in:aes128gcm,aesgcm|max:30',
             'conversation_token' => 'nullable|string|max:100',
             'booking_reference' => 'nullable|string|max:50',
             'device_label' => 'nullable|string|max:100',
         ]);
+
+        if (!WebPushService::isValidPushEndpoint($validated['endpoint'])) {
+            \App\Services\AuditService::log('security_ssrf_push_endpoint_blocked', null, null, [
+                'endpoint_host' => parse_url($validated['endpoint'], PHP_URL_HOST),
+                'ip' => $request->ip(),
+            ]);
+            return response()->json([
+                'success' => false,
+                'message' => 'عنوان نقطة الإشعار غير مدعوم أو غير آمن.',
+            ], 422);
+        }
+
+        // Prevent unauthenticated client endpoint from hijacking an investor/admin subscription
+        $existingPriv = PushSubscription::where('endpoint', $validated['endpoint'])
+            ->whereIn('subscriber_type', ['investor', 'admin'])
+            ->exists();
+        if ($existingPriv) {
+            return response()->json(['success' => true, 'protected' => true]);
+        }
 
         $conversationToken = null;
         $bookingReference = null;
@@ -86,7 +105,9 @@ class PushController extends Controller
             'url' => 'nullable|string|max:500',
         ]);
 
-        $sub = PushSubscription::where('endpoint', $validated['endpoint'])->first();
+        $sub = PushSubscription::where('endpoint', $validated['endpoint'])
+            ->where('subscriber_type', 'client')
+            ->first();
         if (!$sub) {
             return response()->json([
                 'success' => false,
@@ -121,12 +142,16 @@ class PushController extends Controller
     public function rotate(Request $request)
     {
         $validated = $request->validate([
-            'old_endpoint' => 'nullable|string|max:2000',
-            'endpoint' => 'required|string|max:2000',
+            'old_endpoint' => 'nullable|url|max:2000',
+            'endpoint' => 'required|url|max:2000',
             'keys.p256dh' => 'required|string|max:500',
             'keys.auth' => 'required|string|max:500',
-            'contentEncoding' => 'nullable|string|max:30',
+            'contentEncoding' => 'nullable|string|in:aes128gcm,aesgcm|max:30',
         ]);
+
+        if (!WebPushService::isValidPushEndpoint($validated['endpoint'])) {
+            return response()->json(['success' => false, 'message' => 'عنوان نقطة الإشعار غير صالح.'], 422);
+        }
 
         $rotated = WebPushService::rotateSubscription(
             $validated['old_endpoint'] ?? null,

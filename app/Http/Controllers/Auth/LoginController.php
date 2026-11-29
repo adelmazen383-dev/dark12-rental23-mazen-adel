@@ -16,11 +16,12 @@ class LoginController extends Controller
     {
         // Auto-login if remember cookie exists
         if (!Auth::check() && $rememberedEmail = Cookie::get('dark_remember_email')) {
-            $rememberedToken = Cookie::get('dark_remember_token');
-            if ($rememberedEmail && $rememberedToken) {
+            $rememberedToken = (string) Cookie::get('dark_remember_token');
+            if ($rememberedEmail && strlen($rememberedToken) >= 20) {
                 $user = \App\Models\User::where('email', $rememberedEmail)->first();
-                if ($user && hash_equals((string)$user->remember_token, (string)$rememberedToken) && $user->is_active) {
+                if ($user && !empty($user->remember_token) && hash_equals((string) $user->remember_token, $rememberedToken) && $user->is_active) {
                     Auth::login($user, true);
+                    request()->session()->regenerate();
                 }
             }
         }
@@ -129,6 +130,12 @@ class LoginController extends Controller
 
     public function logout(Request $request)
     {
+        if ($user = Auth::user()) {
+            // Rotate remember_token on logout so stolen remember cookies are immediately revoked
+            $user->forceFill(['remember_token' => Str::random(60)])->save();
+            AuditService::log('user_logout', $user, null, ['ip' => $request->ip()]);
+        }
+
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

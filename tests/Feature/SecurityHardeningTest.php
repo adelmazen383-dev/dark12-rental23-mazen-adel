@@ -512,4 +512,262 @@ class SecurityHardeningTest extends TestCase
 
         $response->assertSessionHasErrors(['booking_fee', 'contract_service_fee']);
     }
+
+    // =========================================================
+    // 17. جدار الحماية ومراقبة الأنشطة المشبوهة – WAF & Monitoring
+    // =========================================================
+
+    public function test_waf_blocks_sqli_probe_and_logs_audit(): void
+    {
+        $response = $this->get('/?search=1+UNION+SELECT+*+FROM+users');
+        $response->assertStatus(403);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'security_suspicious_request_blocked',
+        ]);
+    }
+
+    public function test_waf_blocks_xss_probe_and_logs_audit(): void
+    {
+        $response = $this->get('/?q=%3Cscript%3Ealert(1)%3C/script%3E');
+        $response->assertStatus(403);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'security_suspicious_request_blocked',
+        ]);
+    }
+
+    public function test_waf_blocks_sensitive_file_probes(): void
+    {
+        foreach (['/.env', '/.git/HEAD', '/wp-login.php', '/composer.json', '/phpmyadmin'] as $probe) {
+            $response = $this->get($probe);
+            $this->assertContains(
+                $response->status(),
+                [403, 404],
+                "Probe {$probe} must be blocked with 403/404, got {$response->status()}"
+            );
+            $this->assertEquals(403, $response->status(), "WAF should actively block {$probe} with 403");
+        }
+    }
+
+    public function test_security_headers_include_csp_and_coop_and_hide_powered_by(): void
+    {
+        $response = $this->get('/');
+        $response->assertStatus(200);
+        $response->assertHeader('X-Content-Type-Options', 'nosniff');
+        $response->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+        $response->assertHeader('Cross-Origin-Opener-Policy', 'same-origin');
+        $this->assertNotEmpty($response->headers->get('Content-Security-Policy'));
+        $this->assertStringContainsString("object-src 'none'", (string) $response->headers->get('Content-Security-Policy'));
+        $this->assertNull($response->headers->get('X-Powered-By'));
+    }
+
+    // =========================================================
+    // 18. منع هجمات SSRF وحماية مفاتيح VAPID السرية
+    // =========================================================
+
+    public function test_ssrf_push_endpoints_are_blocked_on_client_and_investor_apis(): void
+    {
+        $badEndpoints = [
+            'http://127.0.0.1/admin',
+            'https://169.254.169.254/latest/meta-data/',
+            'https://evil-attacker.example.com/steal',
+        ];
+
+        foreach ($badEndpoints as $bad) {
+            $clientRes = $this->postJson('/client/api/push-subscribe', [
+                'endpoint' => $bad,
+                'keys' => ['p256dh' => 'test_p256dh_key_value_123456', 'auth' => 'test_auth_1234'],
+            ]);
+            $clientRes->assertStatus(422);
+
+            $invRes = $this->actingAs($this->investorUser)->postJson('/investor/api/push-subscribe', [
+                'endpoint' => $bad,
+                'keys' => ['p256dh' => 'test_p256dh_key_value_123456', 'auth' => 'test_auth_1234'],
+            ]);
+            $invRes->assertStatus(422);
+        }
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'security_ssrf_push_endpoint_blocked',
+        ]);
+    }
+
+    public function test_vapid_private_key_is_not_hardcoded_in_source_code(): void
+    {
+        $source = file_get_contents(app_path('Services/WebPushService.php'));
+        $this->assertStringNotContainsString('DEFAULT_PRIVATE_KEY', $source);
+        $this->assertStringNotContainsString('DEFAULT_PUBLIC_KEY', $source);
+    }
+
+    // =========================================================
+    // 19. أمان الجلسات وإلغاء الحسابات الموقوفة وتشفير OTP
+    // =========================================================
+
+    public function test_deactivated_investor_session_is_terminated_immediately(): void
+    {
+        $this->investorUser->update(['is_active' => false]);
+
+        $response = $this->actingAs($this->investorUser)->get('/investor');
+        $response->assertRedirect('/login');
+        $this->assertGuest();
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'security_inactive_session_terminated',
+        ]);
+    }
+
+    public function test_admin_pages_send_no_store_and_noindex_headers(): void
+    {
+        $response = $this->actingAs($this->admin)->get('/admin');
+        $response->assertStatus(200);
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString('noindex', (string) $response->headers->get('X-Robots-Tag'));
+    }
+
+    public function test_logout_rotates_remember_token(): void
+    {
+        $oldToken = 'initial_remember_token_1234567890abcdef';
+        $this->investorUser->forceFill(['remember_token' => $oldToken])->save();
+
+        $this->actingAs($this->investorUser)->post('/logout')->assertRedirect('/login');
+
+        $this->investorUser->refresh();
+        $this->assertNotEquals($oldToken, $this->investorUser->remember_token);
+    }
+
+    public function test_otp_is_hashed_and_burns_after_five_wrong_guesses(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        RateLimiter::clear('send-otp:' . $this->investorUser->email . '|127.0.0.1');
+        RateLimiter::clear('verify-otp-global:' . $this->investorUser->email);
+
+        $this->post('/password/send-otp', ['email' => $this->investorUser->email])->assertRedirect();
+
+        $record = \Illuminate\Support\Facades\DB::table('password_reset_tokens')
+            ->where('email', $this->investorUser->email)
+            ->first();
+        $this->assertNotNull($record);
+        $this->assertStringStartsWith('$2', $record->token, 'OTP must be stored as a Bcrypt hash');
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/password/verify-otp', [
+                'email' => $this->investorUser->email,
+                'otp' => '999999',
+                'password' => 'StrongPass2026!',
+                'password_confirmation' => 'StrongPass2026!',
+            ])->assertSessionHasErrors('otp');
+        }
+
+        // Token must be burned/deleted after 5 wrong guesses
+        $this->assertDatabaseMissing('password_reset_tokens', [
+            'email' => $this->investorUser->email,
+        ]);
+    }
+
+    // =========================================================
+    // 20. التحقق الصارم من رفع الملفات والمبالغ المالية
+    // =========================================================
+
+    public function test_malicious_svg_or_php_receipt_upload_is_rejected(): void
+    {
+        $apartment = Apartment::firstOrFail();
+        $booking = Booking::create([
+            'apartment_id' => $apartment->id,
+            'customer_name' => 'مختبر أمان',
+            'customer_phone' => '0501234567',
+            'checkin_date' => now()->addDays(60)->toDateString(),
+            'checkout_date' => now()->addDays(62)->toDateString(),
+            'nights_count' => 2,
+            'daily_rate' => $apartment->daily_price,
+            'total_amount' => $apartment->daily_price * 2,
+            'status' => 'pending_payment',
+        ]);
+
+        $svgFile = \Illuminate\Http\UploadedFile::fake()->createWithContent(
+            'exploit.svg',
+            '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+        );
+
+        $res = $this->post("/booking/{$booking->reference_number}/upload-receipt", [
+            'receipt' => $svgFile,
+        ]);
+        $res->assertSessionHasErrors('receipt');
+    }
+
+    public function test_receipt_upload_blocked_when_booking_already_confirmed(): void
+    {
+        $apartment = Apartment::firstOrFail();
+        $booking = Booking::create([
+            'apartment_id' => $apartment->id,
+            'customer_name' => 'عميل مؤكد',
+            'customer_phone' => '0509998877',
+            'checkin_date' => now()->addDays(70)->toDateString(),
+            'checkout_date' => now()->addDays(72)->toDateString(),
+            'nights_count' => 2,
+            'daily_rate' => $apartment->daily_price,
+            'total_amount' => $apartment->daily_price * 2,
+            'status' => 'confirmed',
+        ]);
+
+        $validImg = \Illuminate\Http\UploadedFile::fake()->image('receipt.jpg');
+        $res = $this->post("/booking/{$booking->reference_number}/upload-receipt", [
+            'receipt' => $validImg,
+        ]);
+        $res->assertSessionHas('error');
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'security_receipt_upload_invalid_status',
+        ]);
+    }
+
+    public function test_storage_route_blocks_svg_html_and_private_investor_documents(): void
+    {
+        $this->get('/storage/evil.svg')->assertStatus(403);
+        $this->get('/storage/evil.html')->assertStatus(403);
+        $this->get('/storage/shell.php')->assertStatus(403);
+
+        // Create a real file in public storage under investors/ids/ to simulate legacy doc
+        $testRel = 'investors/ids/test_private_doc_check.jpg';
+        \Illuminate\Support\Facades\Storage::disk('public')->put($testRel, 'fake-id-image-bytes');
+
+        try {
+            // Guest MUST be blocked (403)
+            $this->get('/storage/' . $testRel)->assertStatus(403);
+            // Investor MUST be blocked (403)
+            $this->actingAs($this->investorUser)->get('/storage/' . $testRel)->assertStatus(403);
+            // Admin is allowed (200)
+            $this->actingAs($this->admin)->get('/storage/' . $testRel)->assertStatus(200);
+        } finally {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($testRel);
+        }
+    }
+
+    public function test_booking_ignores_client_tampered_price_and_calculates_server_side(): void
+    {
+        $apartment = Apartment::where('is_active', true)->where('is_available', true)->firstOrFail();
+        $checkin = now()->addDays(80)->toDateString();
+        $checkout = now()->addDays(83)->toDateString(); // 3 nights
+
+        $res = $this->post("/apartments/{$apartment->id}/book", [
+            'customer_name' => 'عميل تجربة السعر',
+            'customer_phone' => '0551122334',
+            'checkin_date' => $checkin,
+            'checkout_date' => $checkout,
+            // Malicious client-supplied price tampering fields:
+            'daily_rate' => 1,
+            'total_amount' => 1,
+            'insurance_amount' => 0,
+            'status' => 'confirmed',
+        ]);
+        $res->assertRedirect();
+
+        $booking = Booking::where('customer_phone', '0551122334')->latest('id')->firstOrFail();
+        $expectedTotal = ($apartment->daily_price * 3) + $apartment->insurance_amount + $apartment->extra_fees;
+
+        $this->assertEquals(3, $booking->nights_count);
+        $this->assertEquals((float) $apartment->daily_price, (float) $booking->daily_rate);
+        $this->assertEquals((float) $expectedTotal, (float) $booking->total_amount);
+        $this->assertEquals('pending_payment', $booking->status);
+    }
 }

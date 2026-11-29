@@ -45,13 +45,14 @@ class ApartmentController extends Controller
             'bathrooms_count' => 'required|integer|min:1',
             'view_type' => 'nullable|string|max:100',
             'features' => 'nullable|string',
-            'daily_price' => 'required|numeric|min:0',
-            'insurance_amount' => 'required|numeric|min:0',
-            'extra_fees' => 'nullable|numeric|min:0',
-            'checkin_time' => 'required',
-            'checkout_time' => 'required',
-            'images.*' => 'nullable|image|max:10240',
-            'video' => 'nullable|file|mimes:mp4,mov,avi,webm|max:51200',
+            'daily_price' => 'required|numeric|min:0|max:1000000',
+            'insurance_amount' => 'required|numeric|min:0|max:1000000',
+            'extra_fees' => 'nullable|numeric|min:0|max:1000000',
+            'checkin_time' => 'required|string|max:20',
+            'checkout_time' => 'required|string|max:20',
+            'images' => 'nullable|array|max:15',
+            'images.*' => 'nullable|file|mimes:jpeg,jpg,png,webp|mimetypes:image/jpeg,image/png,image/webp|max:10240',
+            'video' => 'nullable|file|mimes:mp4,mov,avi,webm|mimetypes:video/mp4,video/quicktime,video/x-msvideo,video/webm|max:51200',
         ]);
 
         $validated['investor_id'] = $investor->id;
@@ -144,8 +145,9 @@ class ApartmentController extends Controller
         }
 
         $request->validate([
-            'images.*' => 'nullable|image|max:10240',
-            'video' => 'nullable|file|mimes:mp4,mov,avi,webm|max:51200',
+            'images' => 'nullable|array|max:15',
+            'images.*' => 'nullable|file|mimes:jpeg,jpg,png,webp|mimetypes:image/jpeg,image/png,image/webp|max:10240',
+            'video' => 'nullable|file|mimes:mp4,mov,avi,webm|mimetypes:video/mp4,video/quicktime,video/x-msvideo,video/webm|max:51200',
         ]);
 
         if ($request->hasFile('images')) {

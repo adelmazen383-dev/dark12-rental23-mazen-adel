@@ -37,10 +37,10 @@ use App\Http\Controllers\Investor\ProfileController;
 | Client Routes (Public - QR Code Entry)
 |--------------------------------------------------------------------------
 */
-// CSRF Token refresh endpoint
+// CSRF Token refresh endpoint (rate limited)
 Route::get('/csrf-token', function () {
     return response()->json(['csrf_token' => csrf_token()]);
-})->name('csrf.token');
+})->middleware('throttle:60,1')->name('csrf.token');
 
 Route::get('/', [ClientApartmentController::class, 'index'])->name('client.apartments.index');
 Route::get('/about', function () { return view('client.about'); })->name('client.about');
@@ -172,17 +172,17 @@ Route::post('/api/push-rotate', [ClientPushController::class, 'rotate'])->name('
 |--------------------------------------------------------------------------
 */
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
-Route::post('/login', [LoginController::class, 'login']);
+Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:20,1');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
 Route::get('/investor/register', [InvestorRegisterController::class, 'showRegistrationForm'])->name('investor.register');
-Route::post('/investor/register', [InvestorRegisterController::class, 'register']);
+Route::post('/investor/register', [InvestorRegisterController::class, 'register'])->middleware('throttle:5,1');
 
 Route::get('/password/forgot', [ForgotPasswordController::class, 'showResetForm'])->name('password.request');
-Route::post('/password/send-otp', [ForgotPasswordController::class, 'sendOtp'])->name('password.send_otp');
+Route::post('/password/send-otp', [ForgotPasswordController::class, 'sendOtp'])->middleware('throttle:10,1')->name('password.send_otp');
 Route::get('/password/verify-otp', [ForgotPasswordController::class, 'showVerifyForm'])->name('password.verify');
-Route::post('/password/verify-otp', [ForgotPasswordController::class, 'verifyOtpAndReset'])->name('password.verify_submit');
-Route::post('/password/reset', [ForgotPasswordController::class, 'verifyOtpAndReset'])->name('password.update');
+Route::post('/password/verify-otp', [ForgotPasswordController::class, 'verifyOtpAndReset'])->middleware('throttle:10,1')->name('password.verify_submit');
+Route::post('/password/reset', [ForgotPasswordController::class, 'verifyOtpAndReset'])->middleware('throttle:10,1')->name('password.update');
 
 /*
 |--------------------------------------------------------------------------
@@ -275,7 +275,7 @@ Route::prefix('investor')->name('investor.')->middleware(['auth', 'investor'])->
     // Profile
     Route::get('profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::put('profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
+    Route::put('profile/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:10,1')->name('profile.password');
 
     // Apartments
     Route::resource('apartments', InvestorApartmentController::class);
@@ -287,8 +287,8 @@ Route::prefix('investor')->name('investor.')->middleware(['auth', 'investor'])->
     // Phone / Live Notifications Polling Endpoint
     Route::get('api/unread-alerts', [InvestorDashboardController::class, 'unreadAlerts'])->name('api.unread-alerts');
     Route::get('api/vapid-key', [InvestorDashboardController::class, 'getVapidKey'])->name('api.vapid-key');
-    Route::post('api/push-subscribe', [InvestorDashboardController::class, 'subscribePush'])->name('api.push-subscribe');
-    Route::post('api/test-push', [InvestorDashboardController::class, 'testPush'])->name('api.test-push');
+    Route::post('api/push-subscribe', [InvestorDashboardController::class, 'subscribePush'])->middleware('throttle:30,1')->name('api.push-subscribe');
+    Route::post('api/test-push', [InvestorDashboardController::class, 'testPush'])->middleware('throttle:10,1')->name('api.test-push');
 
     // Bookings
     Route::get('bookings', [InvestorBookingController::class, 'index'])->name('bookings.index');
@@ -330,10 +330,10 @@ Route::get('/storage/{path}', function ($path) {
         abort(403, 'مسار غير مصرح به.');
     }
 
-    // 2. Block sensitive file extensions from being served directly
-    $forbiddenExtensions = ['php', 'phtml', 'phar', 'env', 'sqlite', 'db', 'key', 'sql', 'sh', 'bat', 'cmd', 'git', 'json', 'yml', 'yaml', 'lock', 'config', 'log', 'htaccess', 'htpasswd', 'bak', 'backup', 'tmp', 'swp'];
+    // 2. Strict allowlist of safe media/document extensions (rejects php, svg, html, js, env, sql, bak, etc.)
+    $allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'pdf', 'mp4', 'mov', 'webm', 'avi'];
     $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-    if (in_array($extension, $forbiddenExtensions, true)) {
+    if ($extension === '' || !in_array($extension, $allowedExtensions, true)) {
         \App\Services\AuditService::log('security_forbidden_extension_blocked', null, null, [
             'attempted_path' => $path,
             'ip' => request()->ip(),
@@ -355,15 +355,26 @@ Route::get('/storage/{path}', function ($path) {
         '/tmp/storage/app/public',
     ];
 
+    // Real uploaded investor identity/license files require Admin authentication
+    $isPrivateInvestorDoc = str_starts_with(ltrim($path, '/'), 'investors/');
+
     foreach ($candidates as $file) {
         if (file_exists($file) && is_file($file)) {
+            if ($isPrivateInvestorDoc && (!auth()->check() || !auth()->user()->isAdmin())) {
+                \App\Services\AuditService::log('security_private_doc_access_blocked', auth()->user(), null, [
+                    'attempted_path' => $path,
+                    'ip' => request()->ip(),
+                ]);
+                abort(403, 'غير مصرح لك بعرض الوثائق الخاصة.');
+            }
+
             $realFile = realpath($file);
             if ($realFile) {
-                // Ensure the canonical path is strictly inside allowed storage directories
+                // Ensure the canonical path is strictly inside allowed storage directories (with trailing separator)
                 $isPermitted = false;
                 foreach ($allowedPrefixes as $prefix) {
-                    $realPrefix = realpath($prefix) ?: $prefix;
-                    if (str_starts_with($realFile, $realPrefix)) {
+                    $realPrefix = realpath($prefix);
+                    if ($realPrefix && str_starts_with($realFile, rtrim($realPrefix, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
                         $isPermitted = true;
                         break;
                     }
@@ -373,7 +384,7 @@ Route::get('/storage/{path}', function ($path) {
                     $mime = @mime_content_type($realFile) ?: 'application/octet-stream';
                     return response()->file($realFile, [
                         'Content-Type' => $mime,
-                        'Cache-Control' => 'public, max-age=86400',
+                        'Cache-Control' => $isPrivateInvestorDoc ? 'private, no-store, max-age=0' : 'public, max-age=86400',
                         'X-Content-Type-Options' => 'nosniff',
                     ]);
                 }

@@ -14,6 +14,21 @@ class AdminMiddleware
                 ->with('warning', 'يرجى تسجيل الدخول بحساب مسؤول للوصول إلى لوحة الإدارة.');
         }
 
+        if (!auth()->user()->is_active) {
+            $user = auth()->user();
+            AuditService::log('security_inactive_session_terminated', $user, null, [
+                'user_id' => $user->id,
+                'role' => $user->role,
+                'ip' => $request->ip(),
+            ]);
+            auth()->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('login')
+                ->withErrors(['email' => 'تم تعطيل هذا الحساب. يرجى التواصل مع الإدارة.']);
+        }
+
         if (!auth()->user()->isAdmin()) {
             AuditService::log('security_unauthorized_admin_access', auth()->user(), null, [
                 'user_id' => auth()->id(),
@@ -27,6 +42,10 @@ class AdminMiddleware
             abort(403, 'غير مصرح لك بالوصول إلى لوحة الإدارة المحمية.');
         }
 
-        return $next($request);
+        $response = $next($request);
+        $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+        $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private');
+
+        return $response;
     }
 }

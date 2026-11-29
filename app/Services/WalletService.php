@@ -8,16 +8,20 @@ class WalletService
 {
     public function deposit(Wallet $wallet, float $amount, string $description, ?int $userId = null): WalletTransaction
     {
-        if ($amount == 0.0) {
+        if (!is_finite($amount) || $amount == 0.0) {
             throw new \InvalidArgumentException('مبلغ العملية يجب أن يكون أكبر من صفر.');
+        }
+
+        if (abs($amount) > 10000000) {
+            throw new \InvalidArgumentException('مبلغ العملية يتجاوز الحد الأقصى المسموح به.');
         }
 
         return DB::transaction(function () use ($wallet, $amount, $description, $userId) {
             // Lock wallet row for update to prevent concurrent race conditions
-            $lockedWallet = Wallet::where('id', $wallet->id)->lockForUpdate()->first();
+            $lockedWallet = Wallet::where('id', $wallet->id)->lockForUpdate()->firstOrFail();
 
             // If deducting via negative amount, prevent negative balance
-            if ($amount < 0 && $lockedWallet->balance < abs($amount)) {
+            if ($amount < 0 && (float) $lockedWallet->balance < abs($amount)) {
                 throw new \Exception('رصيد المحفظة غير كافٍ لإتمام الخصم.');
             }
 
@@ -39,13 +43,23 @@ class WalletService
     public function deductBookingFee(Wallet $wallet, Booking $booking, ?int $userId = null): ?WalletTransaction
     {
         $fee = (float) Setting::getValue('booking_fee', 150);
-        if ($fee <= 0) return null;
+        if (!is_finite($fee) || $fee <= 0) return null;
 
         return DB::transaction(function () use ($wallet, $fee, $booking, $userId) {
             // Lock wallet row to prevent race conditions
-            $lockedWallet = Wallet::where('id', $wallet->id)->lockForUpdate()->first();
+            $lockedWallet = Wallet::where('id', $wallet->id)->lockForUpdate()->firstOrFail();
 
-            if ($lockedWallet->balance < $fee) {
+            // Prevent duplicate booking fee deduction for the same booking
+            $alreadyDeducted = WalletTransaction::where('wallet_id', $lockedWallet->id)
+                ->where('booking_id', $booking->id)
+                ->where('type', 'deduction')
+                ->exists();
+
+            if ($alreadyDeducted) {
+                return null;
+            }
+
+            if ((float) $lockedWallet->balance < $fee) {
                 throw new \Exception('رصيد المحفظة غير كافي لسداد رسوم الحجز.');
             }
 
@@ -67,25 +81,29 @@ class WalletService
 
     public function refundBookingFee(Wallet $wallet, Booking $booking, ?int $userId = null): ?WalletTransaction
     {
-        $transaction = WalletTransaction::where('wallet_id', $wallet->id)
-            ->where('booking_id', $booking->id)
-            ->where('type', 'deduction')
-            ->first();
+        return DB::transaction(function () use ($wallet, $booking, $userId) {
+            // Lock wallet row FIRST so concurrent refund requests cannot bypass double-refund check
+            $lockedWallet = Wallet::where('id', $wallet->id)->lockForUpdate()->firstOrFail();
 
-        if (!$transaction) return null;
+            $transaction = WalletTransaction::where('wallet_id', $lockedWallet->id)
+                ->where('booking_id', $booking->id)
+                ->where('type', 'deduction')
+                ->first();
 
-        // Prevent double refunds
-        $alreadyRefunded = WalletTransaction::where('wallet_id', $wallet->id)
-            ->where('booking_id', $booking->id)
-            ->where('type', 'refund')
-            ->exists();
+            if (!$transaction) {
+                return null;
+            }
 
-        if ($alreadyRefunded) {
-            throw new \Exception('تم استرداد رسوم هذا الحجز مسبقاً.');
-        }
+            // Prevent double refunds atomically inside the lock
+            $alreadyRefunded = WalletTransaction::where('wallet_id', $lockedWallet->id)
+                ->where('booking_id', $booking->id)
+                ->where('type', 'refund')
+                ->exists();
 
-        return DB::transaction(function () use ($wallet, $transaction, $booking, $userId) {
-            $lockedWallet = Wallet::where('id', $wallet->id)->lockForUpdate()->first();
+            if ($alreadyRefunded) {
+                throw new \Exception('تم استرداد رسوم هذا الحجز مسبقاً.');
+            }
+
             $lockedWallet->increment('balance', $transaction->amount);
             $lockedWallet->refresh();
             $wallet->balance = $lockedWallet->balance;

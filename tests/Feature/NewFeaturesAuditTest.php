@@ -63,9 +63,17 @@ class NewFeaturesAuditTest extends TestCase
         $resRec->assertStatus(200);
         $this->assertStringContainsString('image/svg+xml', $resRec->headers->get('Content-Type'));
 
-        // 5. Existing physical file returns actual file
-        $resReal = $this->get('/storage/receipts/demo_receipt.txt');
-        $resReal->assertStatus(200);
+        // 5. Non-allowlisted extension (.txt) is strictly blocked (403), while real media (.jpg) returns 200
+        $this->get('/storage/receipts/demo_receipt.txt')->assertStatus(403);
+
+        $tmpImg = 'receipts/test_real_receipt_audit.jpg';
+        \Illuminate\Support\Facades\Storage::disk('public')->put($tmpImg, 'fake-jpg-content');
+        try {
+            $resReal = $this->get('/storage/' . $tmpImg);
+            $resReal->assertStatus(200);
+        } finally {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($tmpImg);
+        }
     }
 
     /**

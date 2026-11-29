@@ -354,6 +354,7 @@ class TowerPlatformTest extends TestCase
 
     public function test_forgot_password_workflow_and_verification(): void
     {
+        \Illuminate\Support\Facades\Mail::fake();
         $investorUser = User::where('role', 'investor')->first();
 
         // 1. View forgot password page
@@ -370,11 +371,24 @@ class TowerPlatformTest extends TestCase
             'email' => $investorUser->email,
         ]);
 
+        // Capture OTP from sent email & verify DB token is hashed (never plaintext)
+        $correctOtp = null;
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\PasswordResetOtpMail::class, function ($mail) use (&$correctOtp, $investorUser) {
+            if ($mail->hasTo($investorUser->email)) {
+                $correctOtp = $mail->otp;
+                return true;
+            }
+            return false;
+        });
+        $this->assertNotNull($correctOtp);
+        $this->assertMatchesRegularExpression('/^\d{6}$/', $correctOtp);
+
         $record = \Illuminate\Support\Facades\DB::table('password_reset_tokens')
             ->where('email', $investorUser->email)
             ->first();
         $this->assertNotNull($record);
-        $correctOtp = $record->token;
+        $this->assertNotEquals($correctOtp, $record->token, 'OTP must be hashed in database, never stored as plaintext');
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check($correctOtp, $record->token));
 
         // 3. Failed verification with wrong OTP
         $failResp = $this->post('/password/verify-otp', [

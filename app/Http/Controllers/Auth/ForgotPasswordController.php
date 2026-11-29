@@ -65,14 +65,16 @@ class ForgotPasswordController extends Controller
         // Generate cryptographically secure 6-digit numeric OTP
         $otp = (string) random_int(100000, 999999);
 
-        // Store OTP in password_reset_tokens table
+        // Store HASHED OTP in password_reset_tokens table (never plaintext)
         DB::table('password_reset_tokens')->updateOrInsert(
             ['email' => $user->email],
             [
-                'token' => $otp,
+                'token' => Hash::make($otp),
                 'created_at' => now(),
             ]
         );
+        // Reset global failed-attempt counter when issuing a fresh OTP
+        RateLimiter::clear('verify-otp-global:' . Str::lower($user->email));
 
         // Apply Admin-configured SMTP settings if present
         MailConfigService::apply();
@@ -183,10 +185,16 @@ class ForgotPasswordController extends Controller
             'password.confirmed' => 'تأكيد كلمة المرور غير متطابق.',
         ]);
 
-        // Security: Rate limiting OTP verification attempts (max 5 attempts per 10 minutes)
-        $throttleKey = 'verify-otp:' . Str::transliterate(Str::lower($validated['email']) . '|' . $request->ip());
-        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
-            $seconds = RateLimiter::availableIn($throttleKey);
+        // Security: Rate limiting OTP verification attempts (per email+IP AND global per email across all IPs)
+        $emailLower = Str::lower($validated['email']);
+        $throttleKey = 'verify-otp:' . Str::transliterate($emailLower . '|' . $request->ip());
+        $globalKey = 'verify-otp-global:' . $emailLower;
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5) || RateLimiter::tooManyAttempts($globalKey, 5)) {
+            $seconds = max(RateLimiter::availableIn($throttleKey), RateLimiter::availableIn($globalKey));
+            // Burn active OTP on brute-force threshold so attacker cannot continue guessing
+            DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?', [$emailLower])->delete();
+
             AuditService::log('security_brute_force_blocked', null, null, [
                 'type' => 'otp_verify_lockout',
                 'email' => $validated['email'],
@@ -194,53 +202,77 @@ class ForgotPasswordController extends Controller
                 'lockout_seconds' => $seconds,
             ]);
 
-            return back()->withInput()->withErrors([
-                'otp' => "تم حظر إدخال رمز التحقق مؤقتاً لتكرار المحاولات الخاطئة. يرجى الانتظار {$seconds} ثانية والمحاولة مجدداً.",
+            return back()->withInput($request->except(['password', 'password_confirmation']))->withErrors([
+                'otp' => "تم حظر إدخال رمز التحقق مؤقتاً لتكرار المحاولات الخاطئة وإلغاء الرمز السابق للأمان. يرجى الانتظار {$seconds} ثانية وطلب رمز جديد.",
             ]);
         }
 
         $record = DB::table('password_reset_tokens')
-            ->whereRaw('LOWER(email) = ?', [Str::lower($validated['email'])])
+            ->whereRaw('LOWER(email) = ?', [$emailLower])
             ->first();
 
         if (!$record) {
             RateLimiter::hit($throttleKey, 600);
-            return back()->withInput()->withErrors([
+            RateLimiter::hit($globalKey, 600);
+            return back()->withInput($request->except(['password', 'password_confirmation']))->withErrors([
                 'otp' => 'لم يتم العثور على رمز تحقق نشط لهذا البريد. يرجى طلب رمز جديد.',
             ]);
         }
 
         // Check if OTP expired (15 minutes)
         if (Carbon::parse($record->created_at)->addMinutes(15)->isPast()) {
-            return back()->withInput()->withErrors([
+            DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?', [$emailLower])->delete();
+            return back()->withInput($request->except(['password', 'password_confirmation']))->withErrors([
                 'otp' => 'انتهت صلاحية رمز التحقق (صالح لمدة 15 دقيقة فقط). يرجى طلب رمز جديد.',
             ]);
         }
 
-        // Timing-attack safe comparison
-        if (!hash_equals(trim((string) $record->token), trim((string) $validated['otp']))) {
+        // Verify hashed OTP (with constant-time fallback for any pre-existing legacy 6-digit tokens)
+        $submittedOtp = trim((string) $validated['otp']);
+        $storedToken = trim((string) $record->token);
+        $otpValid = str_starts_with($storedToken, '$2y$') || str_starts_with($storedToken, '$2b$') || str_starts_with($storedToken, '$argon')
+            ? Hash::check($submittedOtp, $storedToken)
+            : hash_equals($storedToken, $submittedOtp);
+
+        if (!$otpValid) {
             RateLimiter::hit($throttleKey, 600);
+            RateLimiter::hit($globalKey, 600);
+            $attemptsLeft = min(RateLimiter::retriesLeft($throttleKey, 5), RateLimiter::retriesLeft($globalKey, 5));
+
+            if ($attemptsLeft <= 0) {
+                DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?', [$emailLower])->delete();
+            }
+
             AuditService::log('security_invalid_otp_attempt', null, null, [
                 'email' => $validated['email'],
                 'ip' => $request->ip(),
-                'attempts_left' => RateLimiter::retriesLeft($throttleKey, 5),
+                'attempts_left' => $attemptsLeft,
             ]);
 
-            return back()->withInput()->withErrors([
+            return back()->withInput($request->except(['password', 'password_confirmation']))->withErrors([
                 'otp' => 'رمز التحقق (OTP) غير صحيح. يرجى مراجعة بريدك الإلكتروني وإدخال الرمز الصحيح.',
             ]);
         }
 
-        // Clear throttle on success
+        // Clear throttles on success
         RateLimiter::clear($throttleKey);
+        RateLimiter::clear($globalKey);
 
-        // Update User Password securely
-        $user = User::whereRaw('LOWER(email) = ?', [Str::lower($validated['email'])])->firstOrFail();
-        $user->password = Hash::make($validated['password']);
-        $user->save();
+        // Update User Password securely, rotate remember_token, and revoke all active sessions
+        $user = User::whereRaw('LOWER(email) = ?', [$emailLower])->firstOrFail();
+        $user->forceFill([
+            'password' => Hash::make($validated['password']),
+            'remember_token' => Str::random(60),
+        ])->save();
+
+        try {
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+        } catch (\Throwable) {
+            // Sessions table may not be used in array/file test drivers
+        }
 
         // Delete used token immediately
-        DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?', [Str::lower($validated['email'])])->delete();
+        DB::table('password_reset_tokens')->whereRaw('LOWER(email) = ?', [$emailLower])->delete();
         session()->forget('reset_email');
 
         AuditService::log('password_reset_via_email_otp', $user, null, [

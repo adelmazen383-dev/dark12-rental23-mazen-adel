@@ -52,11 +52,24 @@ class ProfileController extends Controller
         ]);
 
         $user = auth()->user();
-        $user->password = Hash::make($validated['password']);
-        $user->save();
+        $user->forceFill([
+            'password' => Hash::make($validated['password']),
+            'remember_token' => \Illuminate\Support\Str::random(60),
+        ])->save();
+
+        // Invalidate all other sessions of this user while keeping current session rotated
+        $request->session()->regenerate();
+        try {
+            \Illuminate\Support\Facades\DB::table('sessions')
+                ->where('user_id', $user->id)
+                ->where('id', '!=', $request->session()->getId())
+                ->delete();
+        } catch (\Throwable) {
+            // Ignore in array/file session drivers
+        }
 
         AuditService::log('investor_password_changed_from_profile', $user, null, ['user_id' => $user->id]);
 
-        return back()->with('success', 'تم تغيير كلمة المرور بنجاح.');
+        return back()->with('success', 'تم تغيير كلمة المرور بنجاح وتأمين جلسات الحساب.');
     }
 }

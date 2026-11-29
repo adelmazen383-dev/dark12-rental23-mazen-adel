@@ -11,6 +11,7 @@ use App\Models\User;
 use GuzzleHttp\Client as GuzzleClient;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Minishlink\WebPush\Subscription;
@@ -18,21 +19,118 @@ use Minishlink\WebPush\WebPush;
 
 class WebPushService
 {
-    private const DEFAULT_PUBLIC_KEY = 'BI3Jn8jTTDzGD6KxXYSQto7xKD2Aw9HZW1BUTJvvUVyUvoDxmRO6U9QshSo1_OFvjJAD_EF2dcdv85K80B8bq1U';
-    private const DEFAULT_PRIVATE_KEY = 'SsMiYjafV9nyjHxHn38PLrVUFgb0fN-gakoTTQ-8Otc';
+    /**
+     * Allowed Web Push service host suffixes (SSRF protection).
+     */
+    private const ALLOWED_PUSH_HOST_SUFFIXES = [
+        'fcm.googleapis.com',
+        'android.googleapis.com',
+        'push.apple.com',
+        'push.services.mozilla.com',
+        'notify.windows.com',
+        'push.samsungosp.com',
+        'webpush.push.apple.com',
+    ];
 
     protected static bool $schemaChecked = false;
+    protected static ?array $testingKeys = null;
 
     public static function getPublicKey(): string
     {
-        return config('services.webpush.public_key')
-            ?: Setting::getValue('vapid_public_key', self::DEFAULT_PUBLIC_KEY);
+        $configured = trim((string) config('services.webpush.public_key', ''));
+        if ($configured !== '') {
+            return $configured;
+        }
+
+        try {
+            if (Schema::hasTable('settings')) {
+                $dbKey = trim((string) Setting::getValue('vapid_public_key', ''));
+                if ($dbKey !== '') {
+                    return $dbKey;
+                }
+            }
+        } catch (\Throwable) {
+            // Fall through
+        }
+
+        if (app()->environment('testing')) {
+            return self::getTestingKeyPair()['publicKey'];
+        }
+
+        return '';
     }
 
     public static function getPrivateKey(): string
     {
-        return config('services.webpush.private_key')
-            ?: Setting::getValue('vapid_private_key', self::DEFAULT_PRIVATE_KEY);
+        $configured = trim((string) config('services.webpush.private_key', ''));
+        if ($configured !== '') {
+            return $configured;
+        }
+
+        try {
+            if (Schema::hasTable('settings')) {
+                $raw = trim((string) Setting::getValue('vapid_private_key', ''));
+                if ($raw !== '') {
+                    try {
+                        return Crypt::decryptString($raw);
+                    } catch (\Throwable) {
+                        return $raw;
+                    }
+                }
+            }
+        } catch (\Throwable) {
+            // Fall through
+        }
+
+        if (app()->environment('testing')) {
+            return self::getTestingKeyPair()['privateKey'];
+        }
+
+        return '';
+    }
+
+    /**
+     * Validate that a Web Push subscription endpoint is HTTPS and belongs to a known push provider (anti-SSRF).
+     */
+    public static function isValidPushEndpoint(string $endpoint): bool
+    {
+        $parts = parse_url(trim($endpoint));
+        if (!$parts || strtolower((string) ($parts['scheme'] ?? '')) !== 'https') {
+            return false;
+        }
+
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        if ($host === '' || filter_var($host, FILTER_VALIDATE_IP)) {
+            return false;
+        }
+
+        foreach (self::ALLOWED_PUSH_HOST_SUFFIXES as $suffix) {
+            if ($host === $suffix || str_ends_with($host, '.' . $suffix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Generate an ephemeral keypair strictly for automated test runs when .env keys are absent.
+     */
+    protected static function getTestingKeyPair(): array
+    {
+        if (self::$testingKeys === null) {
+            try {
+                self::$testingKeys = \Minishlink\WebPush\VAPID::createVapidKeys();
+            } catch (\Throwable) {
+                // Fallback for test environments without OPENSSL_CONF (e.g. Windows CLI PHPUnit)
+                $b64url = static fn (string $bytes): string => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+                self::$testingKeys = [
+                    'publicKey' => $b64url("\x04" . random_bytes(64)),
+                    'privateKey' => $b64url(random_bytes(32)),
+                ];
+            }
+        }
+        return self::$testingKeys;
     }
 
     /**

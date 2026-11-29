@@ -42,12 +42,12 @@ class InvestorRegisterController extends Controller
         $validated = $request->validate([
             // Account info
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email',
-            'password' => 'required|string|min:8|confirmed',
+            'email' => 'required|email|max:255|unique:users,email',
+            'password' => 'required|string|min:8|max:128|confirmed',
             // Investor info
             'full_name' => 'required|string|max:255',
             'id_number' => 'required|string|max:20',
-            'id_image' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:10240',
+            'id_image' => 'nullable|file|mimes:jpeg,png,jpg,webp,pdf|mimetypes:image/jpeg,image/png,image/webp,application/pdf|max:10240',
             'phone' => 'required|string|max:20',
             'whatsapp' => 'required|string|max:20',
             // Bank info
@@ -57,23 +57,24 @@ class InvestorRegisterController extends Controller
             // Tourism license
             'license_number' => 'required|string|max:50',
             'license_name' => 'required|string|max:255',
-            'license_image' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:10240',
+            'license_image' => 'nullable|file|mimes:jpeg,png,jpg,webp,pdf|mimetypes:image/jpeg,image/png,image/webp,application/pdf|max:10240',
             // Initial Apartment info
             'apartment_number' => 'required|string|max:10',
-            'floor_number' => 'required|integer|min:1',
-            'description' => 'nullable|string',
-            'rooms_count' => 'required|integer|min:1',
-            'living_rooms_count' => 'required|integer|min:0',
-            'bathrooms_count' => 'required|integer|min:1',
+            'floor_number' => 'required|integer|min:1|max:200',
+            'description' => 'nullable|string|max:5000',
+            'rooms_count' => 'required|integer|min:1|max:50',
+            'living_rooms_count' => 'required|integer|min:0|max:20',
+            'bathrooms_count' => 'required|integer|min:1|max:20',
             'view_type' => 'nullable|string|max:100',
-            'features' => 'nullable|string',
-            'daily_price' => 'required|numeric|min:0',
-            'insurance_amount' => 'required|numeric|min:0',
-            'extra_fees' => 'nullable|numeric|min:0',
-            'checkin_time' => 'required',
-            'checkout_time' => 'required',
-            'apartment_images.*' => 'nullable|file|mimes:jpeg,png,jpg|max:10240',
-            'apartment_video' => 'nullable|file|mimes:mp4,mov,avi,webm|max:51200',
+            'features' => 'nullable|string|max:2000',
+            'daily_price' => 'required|numeric|min:0|max:1000000',
+            'insurance_amount' => 'required|numeric|min:0|max:1000000',
+            'extra_fees' => 'nullable|numeric|min:0|max:1000000',
+            'checkin_time' => 'required|string|max:20',
+            'checkout_time' => 'required|string|max:20',
+            'apartment_images' => 'nullable|array|max:15',
+            'apartment_images.*' => 'nullable|file|mimes:jpeg,png,jpg,webp|mimetypes:image/jpeg,image/png,image/webp|max:10240',
+            'apartment_video' => 'nullable|file|mimes:mp4,mov,avi,webm|mimetypes:video/mp4,video/quicktime,video/x-msvideo,video/webm|max:51200',
         ], [
             'required' => 'حقل :attribute مطلوب.',
             'unique' => ':attribute مسجل مسبقاً في النظام.',
@@ -92,12 +93,12 @@ class InvestorRegisterController extends Controller
                 'phone' => $validated['phone'],
             ]);
 
-            // 2. Upload Investor Documents safely
+            // 2. Upload Private Investor Documents safely to private 'local' disk (NEVER public webroot)
             $idImagePath = 'investors/ids/id_doc.png';
             if ($request->hasFile('id_image')) {
                 try {
-                    Storage::disk('public')->makeDirectory('investors/ids');
-                    $idImagePath = $request->file('id_image')->store('investors/ids', 'public');
+                    Storage::disk('local')->makeDirectory('investors/ids');
+                    $idImagePath = $request->file('id_image')->store('investors/ids', 'local');
                 } catch (\Throwable $e) {
                     Log::warning('id_image storage error: ' . $e->getMessage());
                 }
@@ -106,8 +107,8 @@ class InvestorRegisterController extends Controller
             $licenseImagePath = 'investors/licenses/license_doc.png';
             if ($request->hasFile('license_image')) {
                 try {
-                    Storage::disk('public')->makeDirectory('investors/licenses');
-                    $licenseImagePath = $request->file('license_image')->store('investors/licenses', 'public');
+                    Storage::disk('local')->makeDirectory('investors/licenses');
+                    $licenseImagePath = $request->file('license_image')->store('investors/licenses', 'local');
                 } catch (\Throwable $e) {
                     Log::warning('license_image storage error: ' . $e->getMessage());
                 }

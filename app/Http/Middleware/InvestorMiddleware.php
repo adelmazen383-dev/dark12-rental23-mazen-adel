@@ -1,6 +1,7 @@
 <?php
 namespace App\Http\Middleware;
 
+use App\Services\AuditService;
 use Closure;
 use Illuminate\Http\Request;
 
@@ -13,10 +14,35 @@ class InvestorMiddleware
                 ->with('warning', 'يرجى تسجيل الدخول بحساب مستثمر للوصول إلى لوحة التحكم.');
         }
 
+        if (!auth()->user()->is_active) {
+            $user = auth()->user();
+            AuditService::log('security_inactive_session_terminated', $user, null, [
+                'user_id' => $user->id,
+                'role' => $user->role,
+                'ip' => $request->ip(),
+            ]);
+            auth()->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('login')
+                ->withErrors(['email' => 'تم تعطيل هذا الحساب. يرجى التواصل مع الإدارة.']);
+        }
+
         if (!auth()->user()->isInvestor()) {
+            AuditService::log('security_unauthorized_investor_access', auth()->user(), null, [
+                'user_id' => auth()->id(),
+                'role' => auth()->user()->role,
+                'attempted_url' => $request->fullUrl(),
+                'ip' => $request->ip(),
+            ]);
             abort(403, 'غير مصرح لك بالوصول إلى لوحة تحكم المستثمرين.');
         }
 
-        return $next($request);
+        $response = $next($request);
+        $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+        $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private');
+
+        return $response;
     }
 }

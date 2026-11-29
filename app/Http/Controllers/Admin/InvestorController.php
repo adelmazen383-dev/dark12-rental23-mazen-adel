@@ -217,10 +217,11 @@ class InvestorController extends Controller
     public function addBalance(Request $request, Investor $investor, WalletService $walletService)
     {
         $request->validate([
-            'amount' => 'required|numeric|min:1',
+            'amount' => 'required|numeric|min:1|max:5000000',
             'notes' => 'required|string|max:255',
         ], [
             'amount.required' => 'المبلغ مطلوب',
+            'amount.max' => 'المبلغ يتجاوز الحد الأقصى المسموح به للعملية الواحدة.',
             'notes.required' => 'يرجى توضيح سبب الإيداع أو المرجع',
         ]);
 
@@ -275,15 +276,23 @@ class InvestorController extends Controller
     public function resetPassword(Request $request, Investor $investor)
     {
         $request->validate([
-            'new_password' => 'required|string|min:8',
+            'new_password' => 'required|string|min:8|max:128',
         ], [
             'new_password.required' => 'كلمة المرور الجديدة مطلوبة.',
             'new_password.min' => 'كلمة المرور يجب ألا تقل عن 8 خانات.',
         ]);
 
         $user = $investor->user;
-        $user->password = Hash::make($request->new_password);
-        $user->save();
+        $user->forceFill([
+            'password' => Hash::make($request->new_password),
+            'remember_token' => \Illuminate\Support\Str::random(60),
+        ])->save();
+
+        try {
+            \Illuminate\Support\Facades\DB::table('sessions')->where('user_id', $user->id)->delete();
+        } catch (\Throwable) {
+            // Ignore in array/file session drivers
+        }
 
         AuditService::log('investor_password_reset_by_admin', $investor, null, [
             'admin_id' => auth()->id(),
@@ -311,18 +320,30 @@ class InvestorController extends Controller
     {
         abort_if(!in_array($type, ['id_image', 'license_image'], true), 404, 'نوع الوثيقة غير صالح.');
 
-        $relativePath = $investor->{$type};
-        if (!$relativePath) {
+        $relativePath = (string) $investor->{$type};
+        if (!$relativePath || str_contains($relativePath, '..') || str_contains($relativePath, "\0")) {
             return $type === 'license_image'
                 ? \App\Services\FallbackMediaService::renderLicenseDocumentSvg('default_license.svg')
                 : \App\Services\FallbackMediaService::renderIdDocumentSvg('default_id.svg');
         }
 
-        // Candidates on disk
+        // 1. Check private 'local' disk FIRST (new secure storage outside public webroot)
+        if (Storage::disk('local')->exists($relativePath)) {
+            $filePath = Storage::disk('local')->path($relativePath);
+            $mime = @mime_content_type($filePath) ?: 'application/octet-stream';
+            return response()->file($filePath, [
+                'Content-Type' => $mime,
+                'Content-Disposition' => 'inline; filename="' . basename($filePath) . '"',
+                'Cache-Control' => 'private, no-store, max-age=0',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
+        // 2. Fallback: legacy public disk locations
         $candidates = [
+            storage_path('app/private/' . $relativePath),
             storage_path('app/public/' . $relativePath),
             public_path('storage/' . $relativePath),
-            public_path($relativePath),
             base_path('storage/app/public/' . $relativePath),
         ];
 
@@ -332,20 +353,20 @@ class InvestorController extends Controller
                 return response()->file($filePath, [
                     'Content-Type' => $mime,
                     'Content-Disposition' => 'inline; filename="' . basename($filePath) . '"',
-                    'Cache-Control' => 'private, max-age=3600',
+                    'Cache-Control' => 'private, no-store, max-age=0',
                     'X-Content-Type-Options' => 'nosniff',
                 ]);
             }
         }
 
-        // Check Laravel Storage disk directly
+        // Check Laravel public Storage disk directly
         if (Storage::disk('public')->exists($relativePath)) {
             $filePath = Storage::disk('public')->path($relativePath);
             $mime = @mime_content_type($filePath) ?: 'application/octet-stream';
             return response()->file($filePath, [
                 'Content-Type' => $mime,
                 'Content-Disposition' => 'inline; filename="' . basename($filePath) . '"',
-                'Cache-Control' => 'private, max-age=3600',
+                'Cache-Control' => 'private, no-store, max-age=0',
                 'X-Content-Type-Options' => 'nosniff',
             ]);
         }
