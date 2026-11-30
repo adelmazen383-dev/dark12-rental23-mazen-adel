@@ -93,12 +93,12 @@ class InvestorRegisterController extends Controller
                 'phone' => $validated['phone'],
             ]);
 
-            // 2. Upload Private Investor Documents safely to private 'local' disk (NEVER public webroot)
+            // 2. Upload Private Investor Documents safely to private 'local' disk (optimized WebP for images, NEVER public webroot)
             $idImagePath = 'investors/ids/id_doc.png';
             if ($request->hasFile('id_image')) {
                 try {
                     Storage::disk('local')->makeDirectory('investors/ids');
-                    $idImagePath = $request->file('id_image')->store('investors/ids', 'local');
+                    $idImagePath = \App\Services\ImageOptimizationService::storeOptimized($request->file('id_image'), 'investors/ids', 'local');
                 } catch (\Throwable $e) {
                     Log::warning('id_image storage error: ' . $e->getMessage());
                 }
@@ -108,7 +108,7 @@ class InvestorRegisterController extends Controller
             if ($request->hasFile('license_image')) {
                 try {
                     Storage::disk('local')->makeDirectory('investors/licenses');
-                    $licenseImagePath = $request->file('license_image')->store('investors/licenses', 'local');
+                    $licenseImagePath = \App\Services\ImageOptimizationService::storeOptimized($request->file('license_image'), 'investors/licenses', 'local');
                 } catch (\Throwable $e) {
                     Log::warning('license_image storage error: ' . $e->getMessage());
                 }
@@ -162,7 +162,7 @@ class InvestorRegisterController extends Controller
                 try { Storage::disk('public')->makeDirectory('apartments/images'); } catch (\Throwable) {}
                 foreach ($request->file('apartment_images') as $index => $image) {
                     try {
-                        $imagePath = $image->store('apartments/images', 'public');
+                        $imagePath = \App\Services\ImageOptimizationService::storeOptimized($image, 'apartments/images', 'public');
                         ApartmentMedia::create([
                             'apartment_id' => $apartment->id,
                             'type' => 'image',

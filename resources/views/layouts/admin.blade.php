@@ -22,7 +22,11 @@
 <body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex selection:bg-amber-500 selection:text-white">
 
     @php
-        $pendingInvestorsCount = \App\Models\Investor::where('status','pending')->count();
+        $pendingInvestorsCount = \Illuminate\Support\Facades\Cache::remember(
+            'darak:admin:pending_investors_count',
+            60,
+            fn () => \App\Models\Investor::where('status', 'pending')->count()
+        );
     @endphp
 
     <!-- Sidebar -->

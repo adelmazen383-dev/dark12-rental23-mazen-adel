@@ -172,17 +172,19 @@ Route::post('/api/push-rotate', [ClientPushController::class, 'rotate'])->name('
 |--------------------------------------------------------------------------
 */
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
-Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:20,1');
+Route::post('/login', [LoginController::class, 'login']);
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
 Route::get('/investor/register', [InvestorRegisterController::class, 'showRegistrationForm'])->name('investor.register');
-Route::post('/investor/register', [InvestorRegisterController::class, 'register'])->middleware('throttle:5,1');
+Route::post('/investor/register', [InvestorRegisterController::class, 'register'])->middleware('throttle:5,60');
 
 Route::get('/password/forgot', [ForgotPasswordController::class, 'showResetForm'])->name('password.request');
-Route::post('/password/send-otp', [ForgotPasswordController::class, 'sendOtp'])->middleware('throttle:10,1')->name('password.send_otp');
+Route::post('/password/forgot', [ForgotPasswordController::class, 'sendOtp'])->name('password.email');
+Route::post('/password/send-otp', [ForgotPasswordController::class, 'sendOtp'])->name('password.send_otp');
+Route::get('/password/reset', [ForgotPasswordController::class, 'showVerifyForm'])->name('password.reset.form');
 Route::get('/password/verify-otp', [ForgotPasswordController::class, 'showVerifyForm'])->name('password.verify');
-Route::post('/password/verify-otp', [ForgotPasswordController::class, 'verifyOtpAndReset'])->middleware('throttle:10,1')->name('password.verify_submit');
-Route::post('/password/reset', [ForgotPasswordController::class, 'verifyOtpAndReset'])->middleware('throttle:10,1')->name('password.update');
+Route::post('/password/verify-otp', [ForgotPasswordController::class, 'verifyOtpAndReset'])->name('password.verify_submit');
+Route::post('/password/reset', [ForgotPasswordController::class, 'verifyOtpAndReset'])->name('password.update');
 
 /*
 |--------------------------------------------------------------------------

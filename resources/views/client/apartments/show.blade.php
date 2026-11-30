@@ -96,6 +96,7 @@
                     <button type="button" onclick="openGalleryLightbox({{ $loop->index }})"
                         class="block w-full h-28 sm:h-36 rounded-2xl overflow-hidden bg-gray-100 border border-gray-200 group relative shadow-xs hover:shadow-md transition btn-press">
                         <img src="{{ asset('storage/' . $img->file_path) }}" alt="صورة الشقة {{ $apartment->apartment_number }}"
+                             loading="lazy" decoding="async"
                              class="js-gallery-img w-full h-full object-cover group-hover:scale-110 transition duration-500"
                              onerror="this.onerror=null; this.src='{{ asset('images/apartment-default.svg') }}';">
                         <span class="absolute inset-0 bg-slate-950/0 group-hover:bg-slate-950/20 transition flex items-center justify-center">

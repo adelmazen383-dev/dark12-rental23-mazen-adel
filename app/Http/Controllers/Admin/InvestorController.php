@@ -14,7 +14,7 @@ class InvestorController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Investor::with(['user', 'apartments', 'wallet']);
+        $query = Investor::with(['user', 'wallet'])->withCount('apartments');
 
         if ($request->filled('status')) {
             $query->where('status', $request->status);
@@ -28,13 +28,14 @@ class InvestorController extends Controller
             });
         }
 
-        $investors = $query->latest()->paginate(15);
+        $investors = $query->latest()->paginate(20);
+        $groupedCounts = Investor::selectRaw('status, COUNT(*) as cnt')->groupBy('status')->pluck('cnt', 'status');
         $statusCounts = [
-            'all' => Investor::count(),
-            'pending' => Investor::where('status', 'pending')->count(),
-            'approved' => Investor::where('status', 'approved')->count(),
-            'suspended' => Investor::where('status', 'suspended')->count(),
-            'rejected' => Investor::where('status', 'rejected')->count(),
+            'all' => (int) $groupedCounts->sum(),
+            'pending' => (int) ($groupedCounts['pending'] ?? 0),
+            'approved' => (int) ($groupedCounts['approved'] ?? 0),
+            'suspended' => (int) ($groupedCounts['suspended'] ?? 0),
+            'rejected' => (int) ($groupedCounts['rejected'] ?? 0),
         ];
 
         return view('admin.investors.index', compact('investors', 'statusCounts'));

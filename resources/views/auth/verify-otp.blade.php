@@ -7,7 +7,7 @@
     <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
     <link rel="icon" type="image/png" sizes="48x48" href="{{ asset('images/favicon-48.png') }}">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('images/apple-touch-icon.png') }}">
-    <title>إدخال رمز التحقق (OTP) - منصة دارك</title>
+    <title>تعيين كلمة مرور جديدة - منصة دارك</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -29,7 +29,7 @@
             <div class="w-20 h-20 mx-auto mb-3 rounded-2xl overflow-hidden bg-white p-1 border-2 border-amber-400 shadow-md flex items-center justify-center">
                 <img src="{{ asset('images/dark-logo.jpg') }}" alt="شعار منصة دارك" class="w-full h-full object-cover rounded-xl">
             </div>
-            <h2 class="text-xl font-black text-gray-900">تأكيد رمز التحقق (OTP)</h2>
+            <h2 class="text-xl font-black text-gray-900">تعيين كلمة مرور جديدة</h2>
             <p class="text-xs text-gray-500 mt-1">منصة دَارِك لتنظيم الإيجار</p>
         </div>
 
@@ -37,15 +37,6 @@
             <div class="mb-4 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
                 <i class="fa-solid fa-circle-check text-emerald-600 text-base"></i>
                 <span>{{ session('success') }}</span>
-            </div>
-        @endif
-
-        @if(session('demo_otp'))
-            <div class="mb-4 p-3.5 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                    <i class="fa-solid fa-info-circle text-indigo-600 text-base"></i>
-                    <span>رمز التحقق المرسل لبريدك: <strong class="font-mono text-sm tracking-wider text-indigo-700">{{ session('demo_otp') }}</strong></span>
-                </div>
             </div>
         @endif
 
@@ -60,75 +51,60 @@
             </div>
         @endif
 
-        <!-- Notice -->
-        <div class="mb-5 p-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-700 text-xs flex items-center justify-between">
-            <div class="flex items-center gap-2">
-                <i class="fa-solid fa-envelope text-amber-500 text-sm"></i>
-                <span class="truncate max-w-[200px]" dir="ltr">{{ $email }}</span>
+        @if(empty($hasValidLink))
+            <div class="mb-5 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-2 text-center">
+                <i class="fa-solid fa-link-slash text-rose-500 text-2xl"></i>
+                <p class="font-bold">رابط إعادة تعيين كلمة المرور غير صالح أو ناقص.</p>
+                <p class="text-rose-700/90">يرجى فتح الرابط مباشرة من بريدك الإلكتروني أو طلب رابط جديد (صالح لمدة 15 دقيقة فقط).</p>
+                <a href="{{ route('password.request') }}" class="inline-flex items-center gap-2 mt-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black transition">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span>طلب رابط استعادة جديد</span>
+                </a>
             </div>
-            <a href="{{ route('password.request') }}" class="text-[11px] text-amber-600 font-bold hover:underline">
-                تغيير الإيميل
-            </a>
-        </div>
-
-        <form action="{{ route('password.verify_submit') }}" method="POST" class="space-y-4">
-            @csrf
-            <input type="hidden" name="email" value="{{ $email }}">
-
-            <!-- OTP Input -->
-            <div>
-                <label class="block text-xs font-bold text-gray-700 mb-1">
-                    رمز التحقق (OTP) المكون من 6 أرقام *
-                </label>
-                <div class="relative">
-                    <input type="text" name="otp" value="{{ old('otp') }}" required autofocus maxlength="6"
-                        class="w-full px-4 py-3 rounded-xl border border-gray-300 text-center text-2xl font-black font-mono tracking-[10px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500 placeholder:text-gray-300 placeholder:tracking-normal placeholder:text-sm"
-                        placeholder="••••••" dir="ltr" inputmode="numeric" pattern="[0-9]*">
+        @else
+            <div class="mb-5 p-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-700 text-xs flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-shield-check text-emerald-600 text-sm"></i>
+                    <span class="truncate max-w-[220px]" dir="ltr">{{ $email }}</span>
                 </div>
-                <span class="text-[11px] text-gray-400 mt-1 block">تحقق من صندوق الوارد (أو مجلد الرسائل غير المرغوب فيها Spam)</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">رابط آمن 256-bit</span>
             </div>
 
-            <!-- New Password -->
-            <div>
-                <label class="block text-xs font-bold text-gray-700 mb-1">كلمة المرور الجديدة * (8 خانات كحد أدنى)</label>
-                <div class="relative">
-                    <input type="password" id="newPassword" name="password" required minlength="8"
-                        class="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 text-left" dir="ltr" placeholder="••••••••">
-                    <button type="button" onclick="toggleOtpPass('newPassword', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs">
-                        <i class="fa-regular fa-eye"></i>
-                    </button>
-                </div>
-            </div>
-
-            <!-- Confirm New Password -->
-            <div>
-                <label class="block text-xs font-bold text-gray-700 mb-1">تأكيد كلمة المرور الجديدة *</label>
-                <div class="relative">
-                    <input type="password" id="confirmPassword" name="password_confirmation" required minlength="8"
-                        class="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 text-left" dir="ltr" placeholder="••••••••">
-                    <button type="button" onclick="toggleOtpPass('confirmPassword', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs">
-                        <i class="fa-regular fa-eye"></i>
-                    </button>
-                </div>
-            </div>
-
-            <button type="submit" class="w-full py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl shadow-md transition active:scale-[0.98] text-sm flex items-center justify-center gap-2">
-                <i class="fa-solid fa-lock"></i>
-                <span>تأكيد وتغيير كلمة المرور</span>
-            </button>
-        </form>
-
-        <!-- Resend OTP option -->
-        <div class="mt-5 text-center">
-            <form action="{{ route('password.send_otp') }}" method="POST" class="inline">
+            <form action="{{ route('password.update') }}" method="POST" class="space-y-4">
                 @csrf
                 <input type="hidden" name="email" value="{{ $email }}">
-                <button type="submit" class="text-xs text-slate-500 hover:text-amber-600 font-bold transition flex items-center justify-center gap-1.5 mx-auto">
-                    <i class="fa-solid fa-rotate-right"></i>
-                    <span>لم يصلك الرمز؟ إعادة إرسال OTP جديد</span>
+                <input type="hidden" name="token" value="{{ $token }}">
+
+                <!-- New Password -->
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 mb-1">كلمة المرور الجديدة * (8 خانات كحد أدنى)</label>
+                    <div class="relative">
+                        <input type="password" id="newPassword" name="password" required minlength="8" maxlength="128" autocomplete="new-password"
+                            class="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 text-left" dir="ltr" placeholder="••••••••">
+                        <button type="button" onclick="toggleResetPass('newPassword', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Confirm New Password -->
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 mb-1">تأكيد كلمة المرور الجديدة *</label>
+                    <div class="relative">
+                        <input type="password" id="confirmPassword" name="password_confirmation" required minlength="8" maxlength="128" autocomplete="new-password"
+                            class="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 text-left" dir="ltr" placeholder="••••••••">
+                        <button type="button" onclick="toggleResetPass('confirmPassword', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs">
+                            <i class="fa-regular fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl shadow-md transition active:scale-[0.98] text-sm flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-lock"></i>
+                    <span>حفظ كلمة المرور وتأمين الحساب</span>
                 </button>
             </form>
-        </div>
+        @endif
 
         <div class="mt-6 pt-5 border-t border-gray-100 flex items-center justify-between text-xs">
             <a href="{{ route('login') }}" class="text-gray-500 hover:text-gray-800 flex items-center gap-1">
@@ -141,7 +117,7 @@
         </div>
     </div>
     <script>
-        function toggleOtpPass(id, btn) {
+        function toggleResetPass(id, btn) {
             const inp = document.getElementById(id);
             if (!inp) return;
             const show = inp.type === 'password';

@@ -29,8 +29,10 @@ class ChatController extends Controller
         if (!empty($phone)) {
             $conversations = Conversation::where('customer_phone', $phone)
                 ->with(['apartment.media', 'investor.user', 'latestMessage'])
+                ->withCount(['messages as unread_for_customer_count' => fn($q) => $q->whereIn('sender_type', ['investor', 'admin'])->where('is_read_by_customer', false)])
                 ->orderByDesc('last_message_at')
-                ->get();
+                ->paginate(20)
+                ->withQueryString();
         }
 
         return response(view('client.chat.index', compact('conversations', 'phone')))
@@ -247,7 +249,7 @@ class ChatController extends Controller
             ->where('is_read_by_customer', false)
             ->update(['is_read_by_customer' => true]);
 
-        $messages = $conversation->messages()->get()->map(function ($m) {
+        $messages = $conversation->messages()->latest('id')->limit(150)->get()->reverse()->values()->map(function ($m) {
             return [
                 'id' => $m->id,
                 'sender_type' => $m->sender_type,

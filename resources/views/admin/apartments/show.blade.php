@@ -43,7 +43,7 @@
                                 <source src="{{ asset('storage/' . $med->file_path) }}">
                             </video>
                         @else
-                            <img src="{{ asset('storage/' . $med->file_path) }}" class="w-full h-36 object-cover" onerror="this.onerror=null; this.src='{{ asset('images/apartment-default.svg') }}';">
+                            <img src="{{ asset('storage/' . $med->file_path) }}" loading="lazy" decoding="async" class="w-full h-36 object-cover" onerror="this.onerror=null; this.src='{{ asset('images/apartment-default.svg') }}';">
                         @endif
 
                         <form action="{{ route('admin.apartments.delete-media', [$apartment->id, $med->id]) }}" method="POST" onsubmit="return confirm('حذف هذا الملف نهائياً؟');" class="absolute top-2 left-2">

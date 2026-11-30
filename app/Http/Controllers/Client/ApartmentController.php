@@ -42,12 +42,14 @@ class ApartmentController extends Controller
             ->orderBy('apartment_number')
             ->paginate(12);
 
-        // Get available floors for filter dropdown from visible apartments only
-        $floors = Apartment::visibleToClients()
-            ->select('floor_number')
-            ->distinct()
-            ->orderBy('floor_number')
-            ->pluck('floor_number');
+        // Cached available floors dropdown (avoids repeating complex visibility subquery on every page view)
+        $floors = \Illuminate\Support\Facades\Cache::remember('darak:client:available_floors', 120, function () {
+            return Apartment::visibleToClients()
+                ->select('floor_number')
+                ->distinct()
+                ->orderBy('floor_number')
+                ->pluck('floor_number');
+        });
 
         $siteName = Setting::getValue('site_name', 'أجنحة البرج الفندقية');
 

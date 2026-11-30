@@ -83,7 +83,7 @@
                                 <div class="text-[10px] text-slate-500">رقم: {{ $inv->license_number }}</div>
                             </td>
                             <td class="p-3.5 font-bold text-slate-800">
-                                {{ $inv->apartments->count() }} شقة
+                                {{ $inv->apartments_count ?? $inv->apartments->count() }} شقة
                             </td>
                             <td class="p-3.5">
                                 <span class="font-black text-emerald-700 text-sm">

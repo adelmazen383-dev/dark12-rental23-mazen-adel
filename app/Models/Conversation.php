@@ -76,16 +76,25 @@ class Conversation extends Model
 
     public function unreadMessagesForInvestorCount(): int
     {
+        if (array_key_exists('unread_for_investor_count', $this->attributes)) {
+            return (int) $this->attributes['unread_for_investor_count'];
+        }
         return $this->messages()->where('sender_type', 'customer')->where('is_read_by_investor', false)->count();
     }
 
     public function unreadMessagesForCustomerCount(): int
     {
+        if (array_key_exists('unread_for_customer_count', $this->attributes)) {
+            return (int) $this->attributes['unread_for_customer_count'];
+        }
         return $this->messages()->whereIn('sender_type', ['investor', 'admin'])->where('is_read_by_customer', false)->count();
     }
 
     public function unreadMessagesForAdminCount(): int
     {
+        if (array_key_exists('unread_for_admin_count', $this->attributes)) {
+            return (int) $this->attributes['unread_for_admin_count'];
+        }
         return $this->messages()->where('is_read_by_admin', false)->count();
     }
 }

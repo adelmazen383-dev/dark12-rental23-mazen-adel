@@ -12,7 +12,7 @@ class ApartmentController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Apartment::with(['investor', 'media']);
+        $query = Apartment::with(['investor.wallet', 'investor.subscriptions', 'media']);
 
         if ($request->filled('floor')) {
             $query->where('floor_number', $request->floor);
@@ -78,7 +78,7 @@ class ApartmentController extends Controller
 
         if ($request->hasFile('images')) {
             foreach ($request->file('images') as $index => $image) {
-                $path = $image->store('apartments/images', 'public');
+                $path = \App\Services\ImageOptimizationService::storeOptimized($image, 'apartments/images', 'public');
                 ApartmentMedia::create([
                     'apartment_id' => $apartment->id,
                     'type' => 'image',
@@ -151,7 +151,7 @@ class ApartmentController extends Controller
         if ($request->hasFile('images')) {
             $currentCount = $apartment->images()->count();
             foreach ($request->file('images') as $index => $image) {
-                $path = $image->store('apartments/images', 'public');
+                $path = \App\Services\ImageOptimizationService::storeOptimized($image, 'apartments/images', 'public');
                 ApartmentMedia::create([
                     'apartment_id' => $apartment->id,
                     'type' => 'image',

@@ -117,7 +117,7 @@ class BookingController extends Controller
     public function payment(Booking $booking)
     {
         $booking->load(['apartment.investor']);
-        $bankAccounts = PlatformBankAccount::active()->get();
+        $bankAccounts = PlatformBankAccount::activeCached();
 
         return view('client.booking.payment', compact('booking', 'bankAccounts'));
     }
@@ -142,7 +142,7 @@ class BookingController extends Controller
             'receipt.max' => 'الحد الأقصى لحجم الملف هو 10 ميجابايت',
         ]);
 
-        $path = $request->file('receipt')->store('receipts', 'public');
+        $path = \App\Services\ImageOptimizationService::storeOptimized($request->file('receipt'), 'receipts', 'public');
 
         DB::transaction(function () use ($booking, $path) {
             BookingReceipt::create([

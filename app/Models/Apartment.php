@@ -28,10 +28,45 @@ class Apartment extends Model
         'homepage_order' => 'integer',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(fn () => \Illuminate\Support\Facades\Cache::forget('darak:client:available_floors'));
+        static::deleted(fn () => \Illuminate\Support\Facades\Cache::forget('darak:client:available_floors'));
+    }
+
     public function investor() { return $this->belongsTo(Investor::class); }
     public function media() { return $this->hasMany(ApartmentMedia::class)->orderBy('sort_order'); }
     public function images() { return $this->hasMany(ApartmentMedia::class)->where('type', 'image')->orderBy('sort_order'); }
     public function videos() { return $this->hasMany(ApartmentMedia::class)->where('type', 'video')->orderBy('sort_order'); }
+
+    /**
+     * Zero N+1 accessor: when `media` is already eager-loaded, filter images in memory
+     * instead of executing an extra SQL query per apartment in Blade loops.
+     */
+    public function getImagesAttribute()
+    {
+        if ($this->relationLoaded('images')) {
+            return $this->getRelation('images');
+        }
+        if ($this->relationLoaded('media')) {
+            return $this->getRelation('media')->where('type', 'image')->values();
+        }
+        return $this->images()->get();
+    }
+
+    /**
+     * Zero N+1 accessor: reuse eager-loaded `media` for videos without extra SQL queries.
+     */
+    public function getVideosAttribute()
+    {
+        if ($this->relationLoaded('videos')) {
+            return $this->getRelation('videos');
+        }
+        if ($this->relationLoaded('media')) {
+            return $this->getRelation('media')->where('type', 'video')->values();
+        }
+        return $this->videos()->get();
+    }
     public function bookings() { return $this->hasMany(Booking::class); }
     public function inspectionRequests() { return $this->hasMany(InspectionRequest::class); }
     public function conversations() { return $this->hasMany(Conversation::class); }

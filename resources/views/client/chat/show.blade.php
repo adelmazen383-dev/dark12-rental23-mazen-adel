@@ -92,6 +92,12 @@
             </span>
         </div>
 
+        <div id="chatSkeletonLoader" class="hidden space-y-3 py-2 animate-pulse" aria-hidden="true">
+            <div class="flex justify-start"><div class="h-10 w-48 bg-amber-100 rounded-2xl rounded-br-none"></div></div>
+            <div class="flex justify-end"><div class="h-12 w-56 bg-slate-100 rounded-2xl rounded-bl-none"></div></div>
+            <div class="flex justify-start"><div class="h-9 w-36 bg-amber-100 rounded-2xl rounded-br-none"></div></div>
+        </div>
+
         <div id="messagesList" class="space-y-3 flex-1 flex flex-col justify-end">
             @forelse($conversation->messages as $msg)
                 <div class="flex flex-col {{ $msg->sender_type === 'customer' ? 'items-start' : 'items-end' }}" id="msg-box-{{ $msg->id }}">

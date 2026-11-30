@@ -46,12 +46,12 @@ class LoginController extends Controller
             'password.required' => 'كلمة المرور مطلوبة',
         ]);
 
-        // Security: Rate limiting key (per email + IP)
+        // Security: Distributed Redis-backed rate limiting (max 5 failed attempts / 15 minutes per email+IP, plus 20 / 15 min per IP)
         $throttleKey = Str::transliterate(Str::lower($request->input('email')) . '|' . $request->ip());
+        $ipThrottleKey = 'login:ip:' . $request->ip();
 
-        // Max 5 attempts per 60 seconds
-        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
-            $seconds = RateLimiter::availableIn($throttleKey);
+        if (RateLimiter::tooManyAttempts($throttleKey, 5) || RateLimiter::tooManyAttempts($ipThrottleKey, 20)) {
+            $seconds = max(RateLimiter::availableIn($throttleKey), RateLimiter::availableIn($ipThrottleKey));
             AuditService::log('security_brute_force_blocked', null, null, [
                 'email' => $request->input('email'),
                 'ip' => $request->ip(),
@@ -59,9 +59,13 @@ class LoginController extends Controller
                 'user_agent' => $request->userAgent(),
             ]);
 
-            return back()->withErrors([
-                'email' => "لقد تجاوزت عدد محاولات الدخول المسموح بها لأسباب أمنية. يرجى الانتظار {$seconds} ثانية والمحاولة مجدداً.",
-            ])->onlyInput('email');
+            $msg = "لقد تجاوزت عدد محاولات الدخول المسموح بها (5 محاولات كل 15 دقيقة) لأسباب أمنية. يرجى الانتظار {$seconds} ثانية والمحاولة مجدداً.";
+
+            if ($request->expectsJson() || $request->wantsJson()) {
+                return response()->json(['message' => $msg, 'retry_after' => $seconds], 429);
+            }
+
+            return back()->withErrors(['email' => $msg])->onlyInput('email');
         }
 
         $remember = $request->boolean('remember');
@@ -74,6 +78,13 @@ class LoginController extends Controller
             if (!$user->is_active) {
                 Auth::logout();
                 return back()->withErrors(['email' => 'تم تعطيل هذا الحساب. يرجى التواصل مع الإدارة.']);
+            }
+
+            // Transparently upgrade legacy Bcrypt password hashes to Argon2id on successful login
+            if (\Illuminate\Support\Facades\Hash::needsRehash($user->password)) {
+                $user->forceFill([
+                    'password' => \Illuminate\Support\Facades\Hash::driver('argon2id')->make($credentials['password']),
+                ])->save();
             }
 
             // Log successful login
@@ -113,8 +124,9 @@ class LoginController extends Controller
             return redirect('/');
         }
 
-        // Record failed attempt
-        RateLimiter::hit($throttleKey, 60);
+        // Record failed attempt (15-minute sliding window = 900s)
+        RateLimiter::hit($throttleKey, 900);
+        RateLimiter::hit($ipThrottleKey, 900);
 
         AuditService::log('security_failed_login', null, null, [
             'attempted_email' => $request->input('email'),

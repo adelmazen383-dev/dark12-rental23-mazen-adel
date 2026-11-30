@@ -14,7 +14,7 @@ class WalletController extends Controller
         $wallet = $investor->wallet ?? Wallet::create(['investor_id' => $investor->id, 'balance' => 0]);
 
         $transactions = $wallet->transactions()->latest()->paginate(15);
-        $bankAccounts = PlatformBankAccount::active()->get();
+        $bankAccounts = PlatformBankAccount::activeCached();
         $bookingFee = Setting::getValue('booking_fee', 150);
         $lowThreshold = Setting::getValue('low_balance_threshold', 100);
 

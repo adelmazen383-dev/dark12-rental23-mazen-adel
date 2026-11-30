@@ -15,6 +15,7 @@ class ChatController extends Controller
     public function index(Request $request)
     {
         $query = Conversation::with(['apartment', 'investor', 'latestMessage'])
+            ->withCount(['messages as unread_for_admin_count' => fn($q) => $q->where('is_read_by_admin', false)])
             ->orderByDesc('last_message_at');
 
         if ($request->filled('investor_id')) {
@@ -125,7 +126,7 @@ class ChatController extends Controller
     {
         $conversation->messages()->where('is_read_by_admin', false)->update(['is_read_by_admin' => true]);
 
-        $messages = $conversation->messages()->get()->map(function ($m) {
+        $messages = $conversation->messages()->latest('id')->limit(150)->get()->reverse()->values()->map(function ($m) {
             return [
                 'id' => $m->id,
                 'sender_type' => $m->sender_type,

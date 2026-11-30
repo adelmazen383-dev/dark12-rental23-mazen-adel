@@ -300,7 +300,28 @@
             </div>
         </div>
     @else
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <!-- Skeleton Loading Grid (Zero Blank White Screen during filter/pagination navigation) -->
+        <div id="apartmentsSkeletonGrid" class="hidden grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" aria-hidden="true">
+            @for($sk = 0; $sk < 6; $sk++)
+                <div class="bg-white rounded-3xl overflow-hidden border border-slate-200 shadow-sm animate-pulse">
+                    <div class="h-52 sm:h-56 bg-slate-200"></div>
+                    <div class="p-5 space-y-3">
+                        <div class="flex justify-between">
+                            <div class="h-4 w-28 bg-slate-200 rounded-lg"></div>
+                            <div class="h-4 w-16 bg-amber-100 rounded-lg"></div>
+                        </div>
+                        <div class="h-3 w-full bg-slate-100 rounded"></div>
+                        <div class="h-3 w-2/3 bg-slate-100 rounded"></div>
+                        <div class="pt-3 border-t border-slate-100 flex justify-between items-center">
+                            <div class="h-6 w-20 bg-slate-200 rounded-lg"></div>
+                            <div class="h-9 w-28 bg-amber-200 rounded-xl"></div>
+                        </div>
+                    </div>
+                </div>
+            @endfor
+        </div>
+
+        <div id="apartmentsRealGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             @foreach($apartments as $apt)
                 @php
                     $coverImage = $apt->images->first();
@@ -310,17 +331,22 @@
                 
                 <div class="apartment-card reveal-item flex flex-col justify-between group" style="transition-delay: {{ ($loop->index % 6) * 70 }}ms;">
                     <div>
-                        <!-- Image Container with Overlays & Light Sweep -->
-                        <div class="image-container h-52 sm:h-56 bg-slate-900">
+                        <!-- Image Container with Skeleton Shimmer, Lazy Loading & Overlays -->
+                        <div class="image-container h-52 sm:h-56 bg-slate-800 relative">
+                            <div class="absolute inset-0 bg-gradient-to-r from-slate-800 via-slate-700 to-slate-800 animate-pulse pointer-events-none js-img-skeleton"></div>
                             @if($coverImage)
                                 <img src="{{ asset('storage/' . $coverImage->file_path) }}" 
                                      alt="شقة {{ $apt->apartment_number }}" 
-                                     class="apartment-photo w-full h-full object-cover"
-                                     onerror="this.onerror=null; this.src='{{ asset('images/apartment-default.svg') }}';">
+                                     loading="lazy" decoding="async"
+                                     class="apartment-photo w-full h-full object-cover relative z-[1] transition-opacity duration-300"
+                                     onload="this.previousElementSibling && this.previousElementSibling.remove()"
+                                     onerror="this.onerror=null; this.src='{{ asset('images/apartment-default.svg') }}'; this.previousElementSibling && this.previousElementSibling.remove();">
                             @else
                                 <img src="{{ asset('images/apartment-default.svg') }}" 
                                      alt="شقة {{ $apt->apartment_number }}" 
-                                     class="apartment-photo w-full h-full object-cover">
+                                     loading="lazy" decoding="async"
+                                     class="apartment-photo w-full h-full object-cover relative z-[1]"
+                                     onload="this.previousElementSibling && this.previousElementSibling.remove()">
                             @endif
 
                             <!-- Top Badges: Apartment & Floor -->
@@ -501,4 +527,25 @@
         </div>
     </section>
 </div>
+<script>
+    (function () {
+        const realGrid = document.getElementById('apartmentsRealGrid');
+        const skeletonGrid = document.getElementById('apartmentsSkeletonGrid');
+        if (!realGrid || !skeletonGrid) return;
+
+        function showApartmentsSkeleton() {
+            realGrid.classList.add('hidden');
+            skeletonGrid.classList.remove('hidden');
+            skeletonGrid.classList.add('grid');
+        }
+
+        document.querySelectorAll('form[method="GET"], nav[role="navigation"] a').forEach((el) => {
+            if (el.tagName === 'FORM') {
+                el.addEventListener('submit', showApartmentsSkeleton);
+            } else {
+                el.addEventListener('click', showApartmentsSkeleton);
+            }
+        });
+    })();
+</script>
 @endsection

@@ -228,7 +228,7 @@
                                 <a href="{{ $idDocUrl }}" target="_blank" class="inline-block mt-2 px-3 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg text-[10px]">عرض وتنزيل PDF</a>
                             </div>
                         @else
-                            <img src="{{ $idDocUrl }}" alt="وثيقة الهوية" class="w-full h-full object-contain" onerror="this.onerror=null; this.src='{{ asset('images/id-default.svg') }}';">
+                            <img src="{{ $idDocUrl }}" alt="وثيقة الهوية" loading="lazy" decoding="async" class="w-full h-full object-contain" onerror="this.onerror=null; this.src='{{ asset('images/id-default.svg') }}';">
                         @endif
                     </div>
                 </div>
@@ -276,7 +276,7 @@
                                 <a href="{{ $licDocUrl }}" target="_blank" class="inline-block mt-2 px-3 py-1 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-lg text-[10px]">عرض وتنزيل PDF</a>
                             </div>
                         @else
-                            <img src="{{ $licDocUrl }}" alt="وثيقة الترخيص" class="w-full h-full object-contain" onerror="this.onerror=null; this.src='{{ asset('images/license-default.svg') }}';">
+                            <img src="{{ $licDocUrl }}" alt="وثيقة الترخيص" loading="lazy" decoding="async" class="w-full h-full object-contain" onerror="this.onerror=null; this.src='{{ asset('images/license-default.svg') }}';">
                         @endif
                     </div>
                 </div>

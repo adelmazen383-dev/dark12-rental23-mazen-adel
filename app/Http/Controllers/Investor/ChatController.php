@@ -18,7 +18,8 @@ class ChatController extends Controller
         $investor = auth()->user()->investor;
 
         $query = Conversation::where('investor_id', $investor->id)
-            ->with(['apartment', 'latestMessage'])
+            ->with(['apartment.media', 'latestMessage'])
+            ->withCount(['messages as unread_for_investor_count' => fn($q) => $q->where('sender_type', 'customer')->where('is_read_by_investor', false)])
             ->orderByDesc('last_message_at');
 
         if ($request->filled('apartment_id')) {
@@ -144,7 +145,7 @@ class ChatController extends Controller
             ->where('is_read_by_investor', false)
             ->update(['is_read_by_investor' => true]);
 
-        $messages = $conversation->messages()->get()->map(function ($m) {
+        $messages = $conversation->messages()->latest('id')->limit(150)->get()->reverse()->values()->map(function ($m) {
             return [
                 'id' => $m->id,
                 'sender_type' => $m->sender_type,

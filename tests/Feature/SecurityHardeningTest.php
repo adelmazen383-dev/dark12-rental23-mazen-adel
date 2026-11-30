@@ -639,30 +639,36 @@ class SecurityHardeningTest extends TestCase
     public function test_otp_is_hashed_and_burns_after_five_wrong_guesses(): void
     {
         \Illuminate\Support\Facades\Mail::fake();
-        RateLimiter::clear('send-otp:' . $this->investorUser->email . '|127.0.0.1');
-        RateLimiter::clear('verify-otp-global:' . $this->investorUser->email);
+        $emailLower = strtolower($this->investorUser->email);
+        RateLimiter::clear('pwd-reset:ip:127.0.0.1');
+        RateLimiter::clear('pwd-reset:email:' . hash('sha256', $emailLower));
+        RateLimiter::clear('pwd-reset-submit:ip:127.0.0.1');
+        RateLimiter::clear('pwd-reset-submit:email:' . hash('sha256', $emailLower));
 
-        $this->post('/password/send-otp', ['email' => $this->investorUser->email])->assertRedirect();
+        $this->post('/password/forgot', ['email' => $this->investorUser->email])->assertStatus(200);
 
         $record = \Illuminate\Support\Facades\DB::table('password_reset_tokens')
             ->where('email', $this->investorUser->email)
             ->first();
         $this->assertNotNull($record);
-        $this->assertStringStartsWith('$2', $record->token, 'OTP must be stored as a Bcrypt hash');
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $record->token, 'Reset token must be stored as a SHA-256 hash');
 
         for ($i = 0; $i < 5; $i++) {
-            $this->post('/password/verify-otp', [
+            $this->post('/password/reset', [
                 'email' => $this->investorUser->email,
-                'otp' => '999999',
+                'token' => str_repeat('a', 64),
                 'password' => 'StrongPass2026!',
                 'password_confirmation' => 'StrongPass2026!',
-            ])->assertSessionHasErrors('otp');
+            ])->assertSessionHasErrors('token');
         }
 
-        // Token must be burned/deleted after 5 wrong guesses
-        $this->assertDatabaseMissing('password_reset_tokens', [
+        // 6th attempt must trigger rate-limit lockout (429 for JSON)
+        $this->postJson('/password/reset', [
             'email' => $this->investorUser->email,
-        ]);
+            'token' => str_repeat('a', 64),
+            'password' => 'StrongPass2026!',
+            'password_confirmation' => 'StrongPass2026!',
+        ])->assertStatus(429);
     }
 
     // =========================================================

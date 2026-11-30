@@ -33,8 +33,8 @@ class InvoiceController extends Controller
 
     public function create()
     {
-        $investors = Investor::where('status', 'approved')->get();
-        $contracts = RentalContract::where('status', 'active')->get();
+        $investors = Investor::where('status', 'approved')->with('wallet')->get();
+        $contracts = RentalContract::where('status', 'active')->latest()->limit(200)->get();
         $serviceFee = (float) Setting::getValue('invoice_service_fee', 50);
         $targetInvestor = request('investor_id') ? Investor::find(request('investor_id')) : null;
 

@@ -362,54 +362,56 @@ class TowerPlatformTest extends TestCase
         $pageResp->assertStatus(200);
         $pageResp->assertSee('استعادة كلمة المرور');
 
-        // 2. Request OTP email
+        // 2. Request secure 32-byte reset link (returns unified 200 OK)
         $otpResp = $this->post('/password/send-otp', [
             'email' => $investorUser->email,
         ]);
-        $otpResp->assertRedirect();
+        $otpResp->assertStatus(200);
         $this->assertDatabaseHas('password_reset_tokens', [
             'email' => $investorUser->email,
         ]);
 
-        // Capture OTP from sent email & verify DB token is hashed (never plaintext)
-        $correctOtp = null;
-        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\PasswordResetOtpMail::class, function ($mail) use (&$correctOtp, $investorUser) {
+        // Capture 64-hex raw token from sent email & verify DB stores SHA-256 hash (never plaintext)
+        $rawToken = null;
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\PasswordResetLinkMail::class, function ($mail) use (&$rawToken, $investorUser) {
             if ($mail->hasTo($investorUser->email)) {
-                $correctOtp = $mail->otp;
+                $rawToken = $mail->rawToken;
                 return true;
             }
             return false;
         });
-        $this->assertNotNull($correctOtp);
-        $this->assertMatchesRegularExpression('/^\d{6}$/', $correctOtp);
+        $this->assertNotNull($rawToken);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $rawToken);
 
         $record = \Illuminate\Support\Facades\DB::table('password_reset_tokens')
             ->where('email', $investorUser->email)
             ->first();
         $this->assertNotNull($record);
-        $this->assertNotEquals($correctOtp, $record->token, 'OTP must be hashed in database, never stored as plaintext');
-        $this->assertTrue(\Illuminate\Support\Facades\Hash::check($correctOtp, $record->token));
+        $this->assertNotEquals($rawToken, $record->token, 'Reset token must be SHA-256 hashed in DB');
+        $this->assertEquals(hash('sha256', $rawToken), $record->token);
 
-        // 3. Failed verification with wrong OTP
-        $failResp = $this->post('/password/verify-otp', [
+        // 3. Failed verification with wrong 64-hex token
+        $failResp = $this->post('/password/reset', [
             'email' => $investorUser->email,
-            'otp' => '000000',
+            'token' => str_repeat('0', 64),
             'password' => 'NewPassword123!',
             'password_confirmation' => 'NewPassword123!',
         ]);
-        $failResp->assertSessionHasErrors('otp');
+        $failResp->assertSessionHasErrors('token');
 
-        // 4. Successful verification with correct OTP
-        $successResp = $this->post('/password/verify-otp', [
+        // 4. Successful verification with valid token
+        $successResp = $this->post('/password/reset', [
             'email' => $investorUser->email,
-            'otp' => $correctOtp,
+            'token' => $rawToken,
             'password' => 'BrandNewSecret2026!',
             'password_confirmation' => 'BrandNewSecret2026!',
         ]);
         $successResp->assertRedirect('/login');
         $successResp->assertSessionHas('success');
 
-        // 5. Verify login with new password
+        // 5. Verify login with new Argon2id password
+        $investorUser->refresh();
+        $this->assertStringStartsWith('$argon2id$', $investorUser->password);
         $loginResp = $this->post('/login', [
             'email' => $investorUser->email,
             'password' => 'BrandNewSecret2026!',

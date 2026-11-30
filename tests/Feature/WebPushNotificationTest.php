@@ -255,16 +255,18 @@ class WebPushNotificationTest extends TestCase
 
     public function test_forgot_password_accepts_case_insensitive_email_and_sends_otp(): void
     {
+        \Illuminate\Support\Facades\Mail::fake();
         $investorUser = User::where('email', 'investor@tower.com')->firstOrFail();
 
         $res = $this->post('/password/send-otp', [
             'email' => '  INVESTOR@TOWER.COM ',
         ]);
-        $res->assertRedirect();
-        $res->assertSessionHas('success');
+        $res->assertStatus(200);
+        $res->assertSee(\App\Services\PasswordResetService::UNIFIED_RESPONSE_MESSAGE);
         $this->assertDatabaseHas('password_reset_tokens', [
             'email' => 'investor@tower.com',
         ]);
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\PasswordResetLinkMail::class);
     }
 
     public function test_admin_smtp_ajax_save_normalizes_port_587_and_strips_gmail_password_spaces(): void

@@ -13,7 +13,7 @@ class SubscriptionController extends Controller
         $investor = auth()->user()->investor;
         $subscriptions = $investor->subscriptions()->latest()->paginate(10);
         $activeSubscription = $investor->activeSubscription;
-        $bankAccounts = PlatformBankAccount::active()->get();
+        $bankAccounts = PlatformBankAccount::activeCached();
         $monthlyFee = Setting::getValue('monthly_subscription', 500);
 
         return view('investor.subscription.index', compact('investor', 'subscriptions', 'activeSubscription', 'bankAccounts', 'monthlyFee'));

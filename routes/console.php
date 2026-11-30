@@ -1,13 +1,22 @@
 <?php
 
+use App\Models\Investor;
+use App\Services\PasswordResetService;
+use App\Services\WebPushService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
-use App\Models\Investor;
-use App\Services\WebPushService;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+Artisan::command('auth:purge-expired-tokens', function () {
+    $deleted = PasswordResetService::purgeExpiredTokens();
+    $this->info("Purged {$deleted} expired password reset token(s).");
+})->purpose('Delete expired password reset tokens older than 15 minutes');
+
+Schedule::command('auth:purge-expired-tokens')->everyFifteenMinutes()->withoutOverlapping();
 
 Artisan::command('push:test {investor_id} {--delay=0}', function () {
     $investorId = $this->argument('investor_id');

@@ -33,10 +33,17 @@
             <p class="text-xs text-gray-500 mt-1">منصة دَارِك لتنظيم الإيجار</p>
         </div>
 
-        @if(session('success'))
-            <div class="mb-4 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
-                <i class="fa-solid fa-circle-check text-emerald-600 text-base"></i>
-                <span>{{ session('success') }}</span>
+        @if(!empty($unifiedSuccess) || session('success'))
+            <div class="mb-4 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2">
+                <i class="fa-solid fa-circle-check text-emerald-600 text-base mt-0.5 flex-shrink-0"></i>
+                <span>{{ $unifiedSuccess ?? session('success') }}</span>
+            </div>
+        @endif
+
+        @if(!empty($rateLimitError))
+            <div class="mb-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
+                <i class="fa-solid fa-shield-halved text-rose-600 text-base mt-0.5 flex-shrink-0"></i>
+                <span>{{ $rateLimitError }}</span>
             </div>
         @endif
 
@@ -62,11 +69,11 @@
         <div class="mb-5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
             <i class="fa-solid fa-envelope-circle-check text-amber-600 text-lg mt-0.5 flex-shrink-0"></i>
             <p class="leading-relaxed">
-                أدخل بريدك الإلكتروني المسجل لدينا، وسنرسل لك <strong>رمز تحقق سري (OTP)</strong> لتعيين كلمة مرور جديدة لحسابك فوراً.
+                أدخل بريدك الإلكتروني المسجل لدينا، وإذا كان مطابقاً لحساب نشط سنرسل لك <strong>رابط استعادة آمن ومشفر</strong> صالح لمدة 15 دقيقة ولمرة واحدة فقط.
             </p>
         </div>
 
-        <form action="{{ route('password.send_otp') }}" method="POST" class="space-y-4">
+        <form action="{{ route('password.email') }}" method="POST" class="space-y-4">
             @csrf
 
             <!-- Email -->
@@ -81,7 +88,7 @@
 
             <button type="submit" class="w-full py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl shadow-md transition text-sm flex items-center justify-center gap-2">
                 <i class="fa-solid fa-paper-plane"></i>
-                <span>إرسال رمز التحقق OTP إلى الإيميل</span>
+                <span>إرسال رابط الاستعادة الآمن إلى البريد</span>
             </button>
         </form>
 

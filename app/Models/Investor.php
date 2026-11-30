@@ -22,6 +22,12 @@ class Investor extends Model
         'admin_approved_override' => 'boolean',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(fn () => \Illuminate\Support\Facades\Cache::forget('darak:admin:pending_investors_count'));
+        static::deleted(fn () => \Illuminate\Support\Facades\Cache::forget('darak:admin:pending_investors_count'));
+    }
+
     public function user() { return $this->belongsTo(User::class); }
     public function apartments() { return $this->hasMany(Apartment::class); }
     public function subscriptions() { return $this->hasMany(Subscription::class); }
@@ -37,9 +43,20 @@ class Investor extends Model
 
     public function hasActiveSubscription(): bool
     {
+        $today = now()->toDateString();
+
+        if ($this->relationLoaded('subscriptions')) {
+            return $this->getRelation('subscriptions')->contains(function ($sub) use ($today) {
+                if ($sub->status !== 'active' || empty($sub->end_date)) {
+                    return false;
+                }
+                return \Carbon\Carbon::parse($sub->end_date)->toDateString() >= $today;
+            });
+        }
+
         return $this->subscriptions()
             ->where('status', 'active')
-            ->whereDate('end_date', '>=', now()->toDateString())
+            ->whereDate('end_date', '>=', $today)
             ->exists();
     }
 

@@ -34,7 +34,7 @@ class ContractController extends Controller
 
     public function create()
     {
-        $investors = Investor::where('status', 'approved')->with('apartments')->get();
+        $investors = Investor::where('status', 'approved')->with(['apartments', 'wallet'])->get();
         $serviceFee = (float) Setting::getValue('contract_service_fee', 100);
 
         return view('admin.contracts.create', compact('investors', 'serviceFee'));

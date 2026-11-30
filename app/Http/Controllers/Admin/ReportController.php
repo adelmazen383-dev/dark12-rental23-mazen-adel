@@ -101,28 +101,32 @@ class ReportController extends Controller
         $startDate = $request->filled('start_date') ? Carbon::parse($request->start_date)->startOfDay() : now()->startOfMonth();
         $endDate = $request->filled('end_date') ? Carbon::parse($request->end_date)->endOfDay() : now()->endOfDay();
 
-        $transactions = WalletTransaction::with(['wallet.investor', 'booking'])
-            ->whereBetween('created_at', [$startDate, $endDate])
-            ->latest()
-            ->get();
+        $filename = 'financial_report_' . date('Y-m-d') . '.csv';
 
-        $csv = "\xEF\xBB\xBF"; // UTF-8 BOM
-        $csv .= "التاريخ,المستثمر,النوع,المبلغ,الوصف,الرصيد بعد العملية\n";
+        return response()->streamDownload(function () use ($startDate, $endDate) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM
+            fwrite($out, "التاريخ,المستثمر,النوع,المبلغ,الوصف,الرصيد بعد العملية\n");
 
-        foreach ($transactions as $t) {
-            $csv .= sprintf(
-                "\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\"\n",
-                $t->created_at->format('Y-m-d H:i'),
-                $t->wallet->investor->full_name ?? '',
-                $t->type_label,
-                $t->amount,
-                str_replace('"', '""', $t->description),
-                $t->balance_after
-            );
-        }
+            WalletTransaction::with(['wallet.investor', 'booking'])
+                ->whereBetween('created_at', [$startDate, $endDate])
+                ->orderBy('id')
+                ->lazyById(500)
+                ->each(function ($t) use ($out) {
+                    fwrite($out, sprintf(
+                        "\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\"\n",
+                        $t->created_at->format('Y-m-d H:i'),
+                        str_replace('"', '""', (string) ($t->wallet->investor->full_name ?? '')),
+                        str_replace('"', '""', (string) $t->type_label),
+                        $t->amount,
+                        str_replace('"', '""', (string) $t->description),
+                        $t->balance_after
+                    ));
+                });
 
-        return response($csv)
-            ->header('Content-Type', 'text/csv; charset=UTF-8')
-            ->header('Content-Disposition', 'attachment; filename="financial_report_' . date('Y-m-d') . '.csv"');
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 }
