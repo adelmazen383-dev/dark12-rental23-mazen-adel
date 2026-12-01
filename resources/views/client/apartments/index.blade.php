@@ -327,13 +327,23 @@
                     $coverImage = $apt->images->first();
                     $coverVideo = $apt->videos->first();
                     $hasVideo = (bool) $coverVideo;
+                    $videoUrl = $coverVideo ? asset('storage/' . $coverVideo->file_path) : '';
+                    $aptTitle = 'شقة ' . $apt->apartment_number . ' - الدور ' . $apt->floor_number;
+                    $aptDetailsUrl = route('client.apartments.show', $apt->id);
                     $featuresArr = $apt->features ? array_slice(array_map('trim', explode(',', $apt->features)), 0, 3) : [];
                 @endphp
                 
                 <div class="apartment-card reveal-item flex flex-col justify-between group" style="transition-delay: {{ ($loop->index % 6) * 70 }}ms;">
                     <div>
-                        <!-- Image / Video Container with Skeleton Shimmer, Lazy Loading & Overlays -->
-                        <div class="image-container h-52 sm:h-56 bg-slate-800 relative">
+                        <!-- Image / Video Container with Skeleton Shimmer, Lazy Loading & Direct Video Play -->
+                        <div class="image-container h-52 sm:h-56 bg-slate-800 relative {{ $hasVideo ? 'cursor-pointer' : '' }}"
+                             @if($hasVideo)
+                                 onclick="openCardVideoModal(this)"
+                                 data-video-url="{{ $videoUrl }}"
+                                 data-apt-title="{{ $aptTitle }}"
+                                 data-apt-url="{{ $aptDetailsUrl }}"
+                                 title="اضغط لمشاهدة فيديو الشقة مباشرة"
+                             @endif>
                             <div class="absolute inset-0 bg-gradient-to-r from-slate-800 via-slate-700 to-slate-800 animate-pulse pointer-events-none js-img-skeleton"></div>
                             @if($coverImage)
                                 <img src="{{ asset('storage/' . $coverImage->file_path) }}" 
@@ -343,7 +353,7 @@
                                      onload="this.previousElementSibling && this.previousElementSibling.remove()"
                                      onerror="this.onerror=null; this.src='{{ asset('images/apartment-default.svg') }}'; this.previousElementSibling && this.previousElementSibling.remove();">
                             @elseif($coverVideo)
-                                <video src="{{ asset('storage/' . $coverVideo->file_path) }}#t=0.1"
+                                <video src="{{ $videoUrl }}#t=0.1"
                                        muted loop playsinline autoplay preload="metadata"
                                        class="apartment-photo w-full h-full object-cover relative z-[1]"
                                        onloadeddata="this.previousElementSibling && this.previousElementSibling.remove()"></video>
@@ -355,8 +365,17 @@
                                      onload="this.previousElementSibling && this.previousElementSibling.remove()">
                             @endif
 
+                            @if($hasVideo)
+                                <!-- Center Play Overlay Hint -->
+                                <div class="absolute inset-0 z-[5] flex items-center justify-center bg-slate-950/15 group-hover:bg-slate-950/30 transition pointer-events-none">
+                                    <span class="w-12 h-12 rounded-full bg-slate-950/70 backdrop-blur-md border border-white/30 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition">
+                                        <i class="fa-solid fa-play text-base mr-[-2px]"></i>
+                                    </span>
+                                </div>
+                            @endif
+
                             <!-- Top Badges: Apartment & Floor -->
-                            <div class="absolute top-3 right-3 flex items-center gap-1.5 z-10">
+                            <div class="absolute top-3 right-3 flex items-center gap-1.5 z-10 pointer-events-none">
                                 <span class="px-3 py-1 rounded-xl text-xs font-black bg-slate-950/85 backdrop-blur-md text-amber-400 border border-amber-500/30 shadow-md">
                                     شقة {{ $apt->apartment_number }}
                                 </span>
@@ -365,13 +384,18 @@
                                 </span>
                             </div>
 
-                            <!-- Video Indicator with Pulse Animation -->
+                            <!-- Interactive Video Play Button Badge -->
                             @if($hasVideo)
                                 <div class="absolute bottom-3 right-3 z-10">
-                                    <span class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-rose-600/95 backdrop-blur-md text-white flex items-center gap-1.5 shadow-md">
+                                    <button type="button"
+                                            onclick="event.stopPropagation(); openCardVideoModal(this);"
+                                            data-video-url="{{ $videoUrl }}"
+                                            data-apt-title="{{ $aptTitle }}"
+                                            data-apt-url="{{ $aptDetailsUrl }}"
+                                            class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-rose-600 hover:bg-rose-700 active:scale-95 backdrop-blur-md text-white flex items-center gap-1.5 shadow-md transition">
                                         <i class="fa-solid fa-circle-play text-white anim-play"></i>
-                                        <span>فيديو جولة</span>
-                                    </span>
+                                        <span>شاهد الفيديو</span>
+                                    </button>
                                 </div>
                             @endif
 
@@ -533,7 +557,89 @@
         </div>
     </section>
 </div>
+
+<!-- Direct Video Player Lightbox Modal (Watch Video Directly from Homepage Card) -->
+<div id="cardVideoModal"
+     class="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-950/90 backdrop-blur-sm p-4"
+     onclick="if (event.target === this) closeCardVideoModal()">
+    <div class="relative w-full max-w-3xl bg-slate-900 rounded-3xl overflow-hidden border border-white/15 shadow-2xl">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-slate-950/80">
+            <div class="flex items-center gap-2 text-white">
+                <span class="w-8 h-8 rounded-xl bg-rose-600/20 text-rose-400 flex items-center justify-center">
+                    <i class="fa-solid fa-video text-sm"></i>
+                </span>
+                <span id="cardVideoTitle" class="font-black text-sm">فيديو جولة الشقة</span>
+            </div>
+            <button type="button" onclick="closeCardVideoModal()"
+                    class="w-9 h-9 rounded-xl bg-white/10 hover:bg-rose-600 text-white flex items-center justify-center transition"
+                    aria-label="إغلاق الفيديو">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <div class="bg-black flex items-center justify-center">
+            <video id="cardVideoPlayer" controls playsinline class="w-full max-h-[72vh] object-contain bg-black"></video>
+        </div>
+
+        <div class="flex items-center justify-between gap-3 px-4 py-3 bg-slate-950/80 border-t border-white/10">
+            <button type="button" onclick="closeCardVideoModal()"
+                    class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition">
+                إغلاق
+            </button>
+            <a id="cardVideoDetailsLink" href="#"
+               class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black transition flex items-center gap-2">
+                <span>تفاصيل وحجز الشقة</span>
+                <i class="fa-solid fa-arrow-left text-[11px]"></i>
+            </a>
+        </div>
+    </div>
+</div>
+
 <script>
+    function openCardVideoModal(el) {
+        const modal = document.getElementById('cardVideoModal');
+        const player = document.getElementById('cardVideoPlayer');
+        const titleEl = document.getElementById('cardVideoTitle');
+        const linkEl = document.getElementById('cardVideoDetailsLink');
+        if (!modal || !player || !el) return;
+
+        const videoUrl = el.getAttribute('data-video-url');
+        if (!videoUrl) return;
+
+        titleEl.textContent = el.getAttribute('data-apt-title') || 'فيديو جولة الشقة';
+        linkEl.setAttribute('href', el.getAttribute('data-apt-url') || '#');
+
+        player.src = videoUrl;
+        player.currentTime = 0;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        document.body.style.overflow = 'hidden';
+
+        const playPromise = player.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {});
+        }
+    }
+
+    function closeCardVideoModal() {
+        const modal = document.getElementById('cardVideoModal');
+        const player = document.getElementById('cardVideoPlayer');
+        if (!modal || !player) return;
+
+        player.pause();
+        player.removeAttribute('src');
+        player.load();
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        document.body.style.overflow = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            closeCardVideoModal();
+        }
+    });
+
     (function () {
         const realGrid = document.getElementById('apartmentsRealGrid');
         const skeletonGrid = document.getElementById('apartmentsSkeletonGrid');
