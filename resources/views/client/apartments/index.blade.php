@@ -343,14 +343,10 @@
                             </div>
 
                             <div class="flex items-baseline justify-between pt-1">
-                                @if((float) $apt->daily_price > 0)
-                                    <div class="flex items-baseline gap-1">
-                                        <span class="text-xl font-black text-slate-900 font-mono tracking-tight">{{ number_format($apt->daily_price, 0) }}</span>
-                                        <span class="text-xs font-bold text-amber-700">ريال / ليلة</span>
-                                    </div>
-                                @else
-                                    <span class="text-xs font-bold text-amber-700">تواصل لمعرفة السعر</span>
-                                @endif
+                                <div class="flex items-baseline gap-1">
+                                    <span class="text-xl font-black text-slate-900 font-mono tracking-tight">{{ number_format($apt->daily_price, 0) }}</span>
+                                    <span class="text-xs font-bold text-amber-700">ريال / ليلة</span>
+                                </div>
 
                                 @if((float) $apt->insurance_amount > 0)
                                     <span class="text-[11px] text-slate-400 font-semibold">تأمين {{ number_format($apt->insurance_amount, 0) }} ر.س</span>
