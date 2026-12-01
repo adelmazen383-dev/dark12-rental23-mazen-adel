@@ -106,7 +106,7 @@
                 @endforeach
             </div>
         </div>
-    @else
+    @elseif($videos->isEmpty())
         <div class="space-y-2">
             <h3 class="text-xs font-bold text-gray-500 uppercase tracking-wider">معاينة الشقة والتجهيزات الفندقية</h3>
             <div class="h-56 sm:h-80 rounded-2xl overflow-hidden border border-gray-200 shadow-sm bg-slate-900">

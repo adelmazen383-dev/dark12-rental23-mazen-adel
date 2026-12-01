@@ -325,13 +325,14 @@
             @foreach($apartments as $apt)
                 @php
                     $coverImage = $apt->images->first();
-                    $hasVideo = $apt->videos->isNotEmpty();
+                    $coverVideo = $apt->videos->first();
+                    $hasVideo = (bool) $coverVideo;
                     $featuresArr = $apt->features ? array_slice(array_map('trim', explode(',', $apt->features)), 0, 3) : [];
                 @endphp
                 
                 <div class="apartment-card reveal-item flex flex-col justify-between group" style="transition-delay: {{ ($loop->index % 6) * 70 }}ms;">
                     <div>
-                        <!-- Image Container with Skeleton Shimmer, Lazy Loading & Overlays -->
+                        <!-- Image / Video Container with Skeleton Shimmer, Lazy Loading & Overlays -->
                         <div class="image-container h-52 sm:h-56 bg-slate-800 relative">
                             <div class="absolute inset-0 bg-gradient-to-r from-slate-800 via-slate-700 to-slate-800 animate-pulse pointer-events-none js-img-skeleton"></div>
                             @if($coverImage)
@@ -341,6 +342,11 @@
                                      class="apartment-photo w-full h-full object-cover relative z-[1] transition-opacity duration-300"
                                      onload="this.previousElementSibling && this.previousElementSibling.remove()"
                                      onerror="this.onerror=null; this.src='{{ asset('images/apartment-default.svg') }}'; this.previousElementSibling && this.previousElementSibling.remove();">
+                            @elseif($coverVideo)
+                                <video src="{{ asset('storage/' . $coverVideo->file_path) }}#t=0.1"
+                                       muted loop playsinline autoplay preload="metadata"
+                                       class="apartment-photo w-full h-full object-cover relative z-[1]"
+                                       onloadeddata="this.previousElementSibling && this.previousElementSibling.remove()"></video>
                             @else
                                 <img src="{{ asset('images/apartment-default.svg') }}" 
                                      alt="شقة {{ $apt->apartment_number }}" 

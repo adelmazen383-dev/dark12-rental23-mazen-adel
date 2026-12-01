@@ -27,11 +27,16 @@
     @else
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             @foreach($apartments as $apt)
-                @php $cover = $apt->images->first(); @endphp
+                @php
+                    $cover = $apt->images->first();
+                    $coverVideo = $apt->videos->first();
+                @endphp
                 <div class="bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm flex flex-col justify-between">
                     <div class="relative h-44 bg-slate-900">
                         @if($cover)
                             <img src="{{ asset('storage/' . $cover->file_path) }}" loading="lazy" decoding="async" class="w-full h-full object-cover" onerror="this.onerror=null; this.src='{{ asset('images/apartment-default.svg') }}';">
+                        @elseif($coverVideo)
+                            <video src="{{ asset('storage/' . $coverVideo->file_path) }}#t=0.1" muted loop playsinline autoplay preload="metadata" class="w-full h-full object-cover"></video>
                         @else
                             <img src="{{ asset('images/apartment-default.svg') }}" loading="lazy" decoding="async" class="w-full h-full object-cover">
                         @endif
@@ -76,9 +81,16 @@
                                 <i class="fa-solid fa-photo-film"></i>
                                 <span>الوسائط والتفاصيل</span>
                             </a>
-                            <a href="{{ route('investor.apartments.edit', $apt->id) }}" class="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl" title="تعديل الأسعار">
+                            <a href="{{ route('investor.apartments.edit', $apt->id) }}" class="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl" title="تعديل كافة بيانات الشقة">
                                 <i class="fa-solid fa-pen-to-square"></i>
                             </a>
+                            <form action="{{ route('investor.apartments.destroy', $apt->id) }}" method="POST" onsubmit="return confirm('هل أنت متأكد من حذف شقة {{ $apt->apartment_number }} نهائياً؟');">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="p-2 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 rounded-xl transition" title="حذف الشقة نهائياً">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </form>
                         </div>
                         <a href="{{ route('investor.apartments.show', $apt->id) }}" class="w-full py-1.5 mt-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold rounded-xl text-xs transition border border-rose-200 text-center flex items-center justify-center gap-1.5">
                             <i class="fa-solid fa-calendar-xmark text-xs"></i>

@@ -5,14 +5,28 @@
 @section('content')
 <div class="space-y-6">
 
-    <div class="flex items-center justify-between">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
             <h1 class="text-2xl font-black text-slate-900">شقة {{ $apartment->apartment_number }} (الدور {{ $apartment->floor_number }})</h1>
             <p class="text-xs text-slate-500 mt-1">سعر الليلة: {{ number_format($apartment->daily_price, 2) }} ريال | التأمين: {{ number_format($apartment->insurance_amount, 2) }} ريال</p>
         </div>
-        <a href="{{ route('investor.apartments.index') }}" class="text-xs font-bold text-slate-600 hover:text-emerald-600">
-            &rarr; العودة للقائمة
-        </a>
+        <div class="flex items-center gap-2 flex-wrap">
+            <a href="{{ route('investor.apartments.edit', $apartment->id) }}" class="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl text-xs transition flex items-center gap-1.5">
+                <i class="fa-solid fa-pen-to-square"></i>
+                <span>تعديل كل بيانات الشقة</span>
+            </a>
+            <form action="{{ route('investor.apartments.destroy', $apartment->id) }}" method="POST" onsubmit="return confirm('هل أنت متأكد من حذف شقة {{ $apartment->apartment_number }} نهائياً؟');">
+                @csrf
+                @method('DELETE')
+                <button type="submit" class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-trash-can"></i>
+                    <span>حذف الشقة</span>
+                </button>
+            </form>
+            <a href="{{ route('investor.apartments.index') }}" class="px-3 py-2 text-xs font-bold text-slate-600 hover:text-emerald-600">
+                &rarr; العودة للقائمة
+            </a>
+        </div>
     </div>
 
     <!-- Upload Media Form -->

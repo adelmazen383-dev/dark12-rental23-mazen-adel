@@ -404,4 +404,120 @@ class VibeEngineeringAuditTest extends TestCase
         $this->assertStringContainsString('apartmentsSkeletonGrid', $html);
         $this->assertStringContainsString('animate-pulse', $html);
     }
+
+    // =========================================================================
+    // TEST 7: Investor Flexible Media-Only Upload, Full Edit & Delete (+ Anti-IDOR)
+    // =========================================================================
+
+    public function test_investor_can_create_apartment_with_media_only_edit_all_fields_and_delete_with_idor_protection(): void
+    {
+        Storage::fake('public');
+
+        // 1. Create apartment with ONLY an image (no number, floor, price, or rooms supplied)
+        $photo1 = UploadedFile::fake()->image('apt_only_photo.jpg', 1200, 800);
+        $createRes = $this->actingAs($this->investorUser)->post('/investor/apartments', [
+            'images' => [$photo1],
+        ]);
+        $createRes->assertRedirect('/investor/apartments');
+
+        $apt = Apartment::where('investor_id', $this->investorUser->investor->id)->latest('id')->firstOrFail();
+        $this->assertNotEmpty($apt->apartment_number);
+        $this->assertEquals(1, $apt->floor_number);
+        $this->assertEquals(1, $apt->media()->count());
+        $mediaPath = $apt->media()->first()->file_path;
+        $this->assertStringEndsWith('.webp', $mediaPath);
+        Storage::disk('public')->assertExists($mediaPath);
+
+        // 2. Edit EVERY field of the apartment + upload another photo directly on update
+        $photo2 = UploadedFile::fake()->image('apt_edit_photo.png', 900, 600);
+        $updateRes = $this->actingAs($this->investorUser)->put("/investor/apartments/{$apt->id}", [
+            'apartment_number' => '777',
+            'floor_number' => 7,
+            'rooms_count' => 3,
+            'living_rooms_count' => 2,
+            'bathrooms_count' => 2,
+            'view_type' => 'إطلالة بحرية بانورامية',
+            'features' => 'واي فاي، موقف خاص، دخول ذكي',
+            'description' => 'وصف معدل بالكامل',
+            'daily_price' => 650,
+            'insurance_amount' => 400,
+            'extra_fees' => 75,
+            'extra_fees_description' => 'تنظيف',
+            'checkin_time' => '15:00',
+            'checkout_time' => '11:00',
+            'is_available' => '1',
+            'images' => [$photo2],
+        ]);
+        $updateRes->assertRedirect('/investor/apartments');
+
+        $apt->refresh();
+        $this->assertSame('777', $apt->apartment_number);
+        $this->assertEquals(7, $apt->floor_number);
+        $this->assertEquals(3, $apt->rooms_count);
+        $this->assertEquals(2, $apt->living_rooms_count);
+        $this->assertEquals(2, $apt->bathrooms_count);
+        $this->assertEquals(650.0, (float) $apt->daily_price);
+        $this->assertEquals(400.0, (float) $apt->insurance_amount);
+        $this->assertEquals(75.0, (float) $apt->extra_fees);
+        $this->assertSame('تنظيف', $apt->extra_fees_description);
+        $this->assertEquals(2, $apt->media()->count());
+
+        // 3. Anti-IDOR: Another investor CANNOT edit or delete this apartment
+        $otherUser = User::factory()->create(['email' => 'other_inv_del@test.com', 'role' => 'investor', 'is_active' => true]);
+        Investor::create([
+            'user_id' => $otherUser->id,
+            'full_name' => 'مستثمر آخر',
+            'id_number' => '1011223344',
+            'phone' => '0551112222',
+            'whatsapp' => '0551112222',
+            'status' => 'approved',
+        ]);
+        $this->actingAs($otherUser)->put("/investor/apartments/{$apt->id}", ['daily_price' => 1])->assertStatus(403);
+        $this->actingAs($otherUser)->delete("/investor/apartments/{$apt->id}")->assertStatus(403);
+        $this->assertDatabaseHas('apartments', ['id' => $apt->id]);
+
+        // 4. Owner deletes the apartment completely -> DB row & media files removed
+        $delRes = $this->actingAs($this->investorUser)->delete("/investor/apartments/{$apt->id}");
+        $delRes->assertRedirect('/investor/apartments');
+        $this->assertDatabaseMissing('apartments', ['id' => $apt->id]);
+        Storage::disk('public')->assertMissing($mediaPath);
+    }
+
+    public function test_video_only_apartment_renders_video_preview_instead_of_default_placeholder_card(): void
+    {
+        $investor = $this->investorUser->investor;
+        $videoApt = Apartment::create([
+            'investor_id' => $investor->id,
+            'apartment_number' => 'V901',
+            'floor_number' => 9,
+            'rooms_count' => 1,
+            'living_rooms_count' => 1,
+            'bathrooms_count' => 1,
+            'daily_price' => 350,
+            'insurance_amount' => 100,
+            'extra_fees' => 0,
+            'checkin_time' => '14:00',
+            'checkout_time' => '12:00',
+            'is_available' => true,
+            'is_active' => true,
+            'admin_approved_override' => true,
+        ]);
+
+        ApartmentMedia::create([
+            'apartment_id' => $videoApt->id,
+            'type' => 'video',
+            'file_path' => 'apartments/videos/tour_v901.mp4',
+            'sort_order' => 99,
+        ]);
+
+        // Client homepage card must show <video> for tour_v901.mp4
+        $homeHtml = $this->get('/')->assertStatus(200)->getContent();
+        $this->assertStringContainsString('<video src="', $homeHtml);
+        $this->assertStringContainsString('apartments/videos/tour_v901.mp4#t=0.1', $homeHtml);
+
+        // Client apartment detail page must show video player and NOT render the default SVG fallback card
+        $showHtml = $this->get("/apartments/{$videoApt->id}")->assertStatus(200)->getContent();
+        $this->assertStringContainsString('apartments/videos/tour_v901.mp4', $showHtml);
+        $this->assertStringNotContainsString('images/apartment-default.svg', $showHtml);
+    }
 }
