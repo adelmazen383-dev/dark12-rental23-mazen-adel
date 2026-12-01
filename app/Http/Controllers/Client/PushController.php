@@ -47,12 +47,29 @@ class PushController extends Controller
             ], 422);
         }
 
-        // Prevent unauthenticated client endpoint from hijacking an investor/admin subscription
+        // Prevent unauthenticated client endpoint from hijacking an investor/admin subscription's ownership,
+        // while allowing the same physical phone to also attach client chat/booking context for seamless testing.
         $existingPriv = PushSubscription::where('endpoint', $validated['endpoint'])
             ->whereIn('subscriber_type', ['investor', 'admin'])
-            ->exists();
+            ->first();
         if ($existingPriv) {
-            return response()->json(['success' => true, 'protected' => true]);
+            $updates = ['last_seen_at' => now()];
+            if (!empty($validated['conversation_token'])) {
+                $conv = Conversation::where('customer_token', $validated['conversation_token'])->first();
+                if ($conv) {
+                    $updates['conversation_token'] = $conv->customer_token;
+                    $updates['customer_phone'] = $conv->customer_phone;
+                }
+            }
+            if (!empty($validated['booking_reference'])) {
+                $bk = Booking::where('reference_number', $validated['booking_reference'])->first();
+                if ($bk) {
+                    $updates['booking_reference'] = $bk->reference_number;
+                    $updates['customer_phone'] = $updates['customer_phone'] ?? $bk->customer_phone;
+                }
+            }
+            $existingPriv->update($updates);
+            return response()->json(['success' => true, 'id' => $existingPriv->id, 'protected' => true]);
         }
 
         $conversationToken = null;
@@ -105,9 +122,15 @@ class PushController extends Controller
             'url' => 'nullable|string|max:500',
         ]);
 
-        $sub = PushSubscription::where('endpoint', $validated['endpoint'])
-            ->where('subscriber_type', 'client')
-            ->first();
+        if (!WebPushService::isValidPushEndpoint($validated['endpoint'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'عنوان نقطة الإشعار غير صالح.',
+            ], 422);
+        }
+
+        // Match any registered subscription for this device endpoint (supports testing client view on an investor's own phone)
+        $sub = PushSubscription::where('endpoint', $validated['endpoint'])->first();
         if (!$sub) {
             return response()->json([
                 'success' => false,

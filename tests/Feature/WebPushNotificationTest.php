@@ -293,4 +293,38 @@ class WebPushNotificationTest extends TestCase
         $storedPass = \App\Models\Setting::getValue('mail_password');
         $this->assertEquals('abcdefghijklmnop', \Illuminate\Support\Facades\Crypt::decryptString($storedPass));
     }
+
+    public function test_same_device_registered_as_investor_can_still_trigger_client_test_push_without_losing_ownership(): void
+    {
+        $investorUser = User::where('email', 'investor@tower.com')->firstOrFail();
+        $endpoint = 'https://fcm.googleapis.com/fcm/send/shared-device-phone-001';
+
+        // 1. Register phone as investor
+        $this->actingAs($investorUser)->postJson('/investor/api/push-subscribe', [
+            'endpoint' => $endpoint,
+            'keys' => ['p256dh' => 'BOrI9f7d_test_p256dh_key_value_padding_here_123456', 'auth' => 'test_auth_token_1234'],
+        ])->assertOk();
+
+        // 2. Log out and sync from guest/client page on same phone
+        $this->post('/logout');
+        $this->postJson('/client/api/push-subscribe', [
+            'endpoint' => $endpoint,
+            'keys' => ['p256dh' => 'BOrI9f7d_test_p256dh_key_value_padding_here_123456', 'auth' => 'test_auth_token_1234'],
+        ])->assertOk()->assertJson(['success' => true, 'protected' => true]);
+
+        // Ownership must remain investor (zero hijacking)
+        $this->assertDatabaseHas('push_subscriptions', [
+            'endpoint' => $endpoint,
+            'subscriber_type' => 'investor',
+            'user_id' => $investorUser->id,
+        ]);
+
+        // 3. Client test-push on same phone must NOT return 404
+        $testRes = $this->postJson('/client/api/test-push', [
+            'endpoint' => $endpoint,
+            'url' => url('/'),
+        ]);
+        $this->assertNotEquals(404, $testRes->status(), 'Shared investor/client device must not fail with 404 on client test push');
+        $testRes->assertOk();
+    }
 }

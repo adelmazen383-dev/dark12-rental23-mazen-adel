@@ -1013,7 +1013,7 @@
                     return;
                 }
                 try {
-                    const res = await fetch(TEST_URL, {
+                    const sendReq = () => fetch(TEST_URL, {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
@@ -1025,6 +1025,16 @@
                             url: window.location.href
                         })
                     });
+
+                    let res = await sendReq();
+                    // Self-heal once if server rotated keys or cleared old subscription
+                    if (res.status === 404) {
+                        const synced = await sync(false);
+                        if (synced && currentEndpoint) {
+                            res = await sendReq();
+                        }
+                    }
+
                     const data = await res.json();
                     showToast(data.success ? '🚀 وصل الإشعار التجريبي!' : '⚠️ تعذر الإرسال', data.message || '', '#');
                 } catch (_) {
