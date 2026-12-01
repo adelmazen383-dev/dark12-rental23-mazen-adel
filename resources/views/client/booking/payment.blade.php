@@ -84,45 +84,38 @@
         </div>
     </div>
 
-    <!-- Platform Bank Accounts (Specification Requirement) -->
-    <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-2xl p-5 sm:p-6 shadow-md border border-slate-700">
-        <div class="flex items-center gap-2 mb-3">
-            <div class="w-8 h-8 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center text-sm font-bold">
-                <i class="fa-solid fa-building-columns"></i>
+    <!-- WhatsApp Payment Coordination -->
+    @php
+        $adminWhatsapp = \App\Models\Setting::getValue('admin_whatsapp', '0500000000');
+        $waDigits = preg_replace('/[^0-9]/', '', $adminWhatsapp);
+        if (str_starts_with($waDigits, '05') && strlen($waDigits) === 10) {
+            $waDigits = '966' . substr($waDigits, 1);
+        } elseif (str_starts_with($waDigits, '01') && strlen($waDigits) === 11) {
+            $waDigits = '20' . substr($waDigits, 1);
+        }
+        $waPayMsg = "مرحباً إدارة منصة دارك، أرغب في سداد الحجز رقم {$booking->reference_number} بمبلغ " . number_format($booking->total_amount, 2) . " ريال. يرجى إرسال طريقة الدفع المناسبة.";
+    @endphp
+    <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-2xl p-5 sm:p-6 shadow-md border border-slate-700 space-y-4">
+        <div class="flex items-center gap-2">
+            <div class="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center text-lg font-bold">
+                <i class="fa-brands fa-whatsapp"></i>
             </div>
             <div>
-                <h3 class="font-bold text-sm text-white">بيانات الحساب البنكي المعتمد للتحويل</h3>
-                <p class="text-[11px] text-slate-300">يرجى تحويل المبلغ المطلوب إلى أحد الحسابات التالية:</p>
+                <h3 class="font-bold text-sm text-white">طريقة الدفع عبر واتساب الإدارة</h3>
+                <p class="text-[11px] text-slate-300">تواصل معنا على واتساب وسنرسل لك تفاصيل الدفع المناسبة، ثم ارفع الإيصال بالأسفل لتأكيد حجزك</p>
             </div>
         </div>
 
-        <div class="space-y-3 mt-4">
-            @forelse($bankAccounts as $bank)
-                <div class="bg-slate-800/80 rounded-xl p-4 border border-slate-700/80 space-y-2">
-                    <div class="flex items-center justify-between text-xs">
-                        <span class="text-amber-400 font-bold text-sm">{{ $bank->bank_name }}</span>
-                        <span class="text-slate-300">اسم الحساب: <strong class="text-white">{{ $bank->account_name }}</strong></span>
-                    </div>
-
-                    <div class="flex items-center justify-between bg-slate-950/60 p-2.5 rounded-lg border border-slate-700">
-                        <span class="font-mono text-xs text-amber-300 tracking-wider" dir="ltr" id="iban_{{ $bank->id }}">{{ $bank->iban }}</span>
-                        <button type="button" onclick="copyIban('{{ $bank->iban }}')" class="px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded font-bold text-[11px] transition flex items-center gap-1">
-                            <i class="fa-regular fa-copy"></i>
-                            <span>نسخ الآيبان</span>
-                        </button>
-                    </div>
-                </div>
-            @empty
-                <div class="bg-slate-800/80 rounded-xl p-4 text-xs text-amber-300">
-                    يرجى مراجعة موظف الاستقبال للحصول على بيانات التحويل البنكي المعتمد.
-                </div>
-            @endforelse
-
-            <div class="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-200 flex items-center justify-between">
-                <span>المبلغ المطلوب تحويله بدقة:</span>
-                <span class="text-lg font-black text-amber-400">{{ number_format($booking->total_amount, 2) }} ريال</span>
-            </div>
+        <div class="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-xs text-amber-200 flex items-center justify-between">
+            <span>المبلغ المطلوب سداده بدقة:</span>
+            <span class="text-lg font-black text-amber-400">{{ number_format($booking->total_amount, 2) }} ريال</span>
         </div>
+
+        <a href="https://wa.me/{{ $waDigits }}?text={{ urlencode($waPayMsg) }}" target="_blank"
+           class="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl text-xs transition flex items-center justify-center gap-2 shadow-lg">
+            <i class="fa-brands fa-whatsapp text-base"></i>
+            <span>تواصل معنا عبر واتساب لاستلام طريقة الدفع ({{ $adminWhatsapp }})</span>
+        </a>
     </div>
 
     <!-- Receipt Upload Form (Specification Requirement) -->

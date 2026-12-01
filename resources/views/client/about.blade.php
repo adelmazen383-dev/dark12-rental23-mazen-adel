@@ -1503,6 +1503,57 @@
         </div>
     </section>
 
+    <!-- Guest Safety Advisory & FAQ (Moved from Homepage for Cleaner Browsing) -->
+    <section id="guest-guide" class="max-w-5xl mx-auto px-4 pb-12 space-y-6">
+        <div class="bg-gradient-to-r from-amber-50 via-amber-50/80 to-white rounded-3xl border border-amber-300/80 p-6 shadow-sm space-y-4">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center text-lg shadow-sm flex-shrink-0">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <div>
+                    <h2 class="font-black text-base text-amber-950">تعليمات أمنية وإرشادات هامة للنزلاء</h2>
+                    <p class="text-xs text-amber-800">لضمان حجز آمن وموثق عبر منصة دارك</p>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs text-slate-800">
+                <div class="flex items-center gap-2.5 bg-white p-3 rounded-xl border border-amber-200">
+                    <i class="fa-solid fa-shield-halved text-amber-600"></i>
+                    <span>احذر من المحتالين والحسابات الوهمية؛ لا تتعامل خارج المنصة.</span>
+                </div>
+                <div class="flex items-center gap-2.5 bg-white p-3 rounded-xl border border-amber-200">
+                    <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                    <span class="font-bold text-amber-950">الحجز وتوليد كود الدخول يتم حصرياً عبر منصة دارك.</span>
+                </div>
+                <div class="flex items-center gap-2.5 bg-white p-3 rounded-xl border border-amber-200">
+                    <i class="fa-solid fa-ban text-rose-600"></i>
+                    <span>لا تقم بتحويل أي مبالغ لحسابات مجهولة — يتم التنسيق عبر واتساب الإدارة الرسمي فقط.</span>
+                </div>
+                <div class="flex items-center gap-2.5 bg-white p-3 rounded-xl border border-amber-200">
+                    <i class="fa-solid fa-building-circle-check text-sky-600"></i>
+                    <span>تأكد من رقم الشقة والدور وبيانات الإقامة قبل تأكيد الحجز.</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-3">
+            <h3 class="font-black text-sm text-slate-900">الأسئلة الشائعة حول منصة دارك</h3>
+            <details class="group rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs">
+                <summary class="font-bold text-slate-800 cursor-pointer flex items-center justify-between list-none">
+                    <span>كيف أبدأ الحجز أو أتواصل مع مالك الشقة؟</span>
+                    <i class="fa-solid fa-chevron-down text-amber-500 transition-transform duration-300 group-open:rotate-180"></i>
+                </summary>
+                <p class="text-slate-600 mt-2 leading-relaxed">اختر الشقة المناسبة من الصفحة الرئيسية ثم اضغط «تفاصيل وحجز» أو «محادثة المالك» للتفاوض المباشر أو إتمام الحجز وتوليد كود الدخول فوراً.</p>
+            </details>
+            <details class="group rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs">
+                <summary class="font-bold text-slate-800 cursor-pointer flex items-center justify-between list-none">
+                    <span>هل تعمل إشعارات منصة دارك عند إغلاق المتصفح وعلى الآيفون؟</span>
+                    <i class="fa-solid fa-chevron-down text-amber-500 transition-transform duration-300 group-open:rotate-180"></i>
+                </summary>
+                <p class="text-slate-600 mt-2 leading-relaxed">نعم، اضغط على أيقونة الجرس بالأعلى لتفعيل الإشعارات الفورية على الأندرويد والكمبيوتر، أو أضف الموقع إلى الشاشة الرئيسية في الآيفون لتصلك جميع الإشعارات فوراً.</p>
+            </details>
+        </div>
+    </section>
+
 </div>
 @endsection
 

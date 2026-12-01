@@ -51,32 +51,28 @@
             </div>
             <div>
                 <h3 class="font-bold text-sm text-slate-900">طريقة تجديد الاشتراك الشهري</h3>
-                <p class="text-xs text-slate-500">قم بتحويل مبلغ الاشتراك إلى حساب المنصة ثم أرسل الإيصال لاعتماد التجديد فوراً</p>
+                <p class="text-xs text-slate-500">تواصل معنا عبر واتساب وسنرسل لك طريقة الدفع المناسبة، وفور التأكد سيتم تفعيل اشتراكك مباشرة</p>
             </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            @foreach($bankAccounts as $bank)
-                <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2 text-xs">
-                    <div class="flex justify-between items-center">
-                        <span class="font-bold text-slate-900">{{ $bank->bank_name }}</span>
-                        <span class="text-slate-500">{{ $bank->account_name }}</span>
-                    </div>
-                    <div class="font-mono text-amber-700 font-bold bg-white p-2 rounded-lg border text-left" dir="ltr">
-                        {{ $bank->iban }}
-                    </div>
-                </div>
-            @endforeach
         </div>
 
         @php
             $adminPhone = \App\Models\Setting::getValue('admin_whatsapp', '0500000000');
+            $waDigits = preg_replace('/[^0-9]/', '', $adminPhone);
+            if (str_starts_with($waDigits, '05') && strlen($waDigits) === 10) {
+                $waDigits = '966' . substr($waDigits, 1);
+            } elseif (str_starts_with($waDigits, '01') && strlen($waDigits) === 11) {
+                $waDigits = '20' . substr($waDigits, 1);
+            }
         @endphp
-        <div class="pt-2 flex justify-end">
-            <a href="https://wa.me/{{ preg_replace('/[^0-9]/', '', $adminPhone) }}?text={{ urlencode('مرحباً، أود تجديد الاشتراك الشهري كمستثمر باسم: ' . $investor->full_name) }}" target="_blank"
-                class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition flex items-center gap-2 shadow-sm">
+        <div class="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-2 text-xs text-emerald-900">
+                <i class="fa-brands fa-whatsapp text-xl text-emerald-600"></i>
+                <span>تواصل مع واتساب الإدارة لتجديد الاشتراك: <strong class="font-mono" dir="ltr">{{ $adminPhone }}</strong></span>
+            </div>
+            <a href="https://wa.me/{{ $waDigits }}?text={{ urlencode('مرحباً إدارة منصة دارك، أود تجديد الاشتراك الشهري كمستثمر باسم: ' . $investor->full_name . ' — يرجى إرسال طريقة الدفع المناسبة.') }}" target="_blank"
+                class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition flex items-center justify-center gap-2 shadow-sm">
                 <i class="fa-brands fa-whatsapp text-sm"></i>
-                <span>إرسال إيصال التجديد لإدارة البرج</span>
+                <span>تواصل عبر واتساب للتجديد</span>
             </a>
         </div>
     </div>

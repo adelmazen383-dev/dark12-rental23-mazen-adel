@@ -73,57 +73,45 @@
             <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                 <div class="flex items-center gap-2">
                     <span class="w-6 h-6 rounded-full bg-slate-900 text-amber-400 text-xs font-black flex items-center justify-center">2</span>
-                    <h4 class="font-bold text-xs text-slate-900">استلام فاتورة سداد رسمية</h4>
+                    <h4 class="font-bold text-xs text-slate-900">استلام طريقة الدفع عبر واتساب</h4>
                 </div>
                 <p class="text-[11px] text-slate-600 leading-relaxed">
-                    ترسل لك الإدارة فوراً فاتورة دفع إلكترونية رسمية برقم مرجعي لسداد المبلغ عبر الحسابات البنكية المعتمدة.
+                    ستقوم الإدارة بالرد عليك مباشرة عبر واتساب وإرسال تفاصيل وطريقة الدفع المناسبة للمبلغ الذي ترغب في شحنه.
                 </p>
             </div>
 
             <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
                 <div class="flex items-center gap-2">
                     <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-black flex items-center justify-center">3</span>
-                    <h4 class="font-bold text-xs text-emerald-900">شحن الرصيد والخصم التلقائي</h4>
+                    <h4 class="font-bold text-xs text-emerald-900">التأكد وإضافة الرصيد فوراً</h4>
                 </div>
                 <p class="text-[11px] text-emerald-800 leading-relaxed">
-                    بعد السداد تقوم الإدارة بإيداع الرصيد في محفظتك، وأي تعامل بالمنصة (رسوم حجز، توثيق عقد، فاتورة) يتم خصمه تلقائياً دون الحاجة للدفع في كل معاملة!
+                    بمجرد التأكد من إتمام الدفع، تقوم الإدارة بإضافة المبلغ مباشرة إلى رصيد محفظتك في المنصة لتغطية كافة تعاملاتك تلقائياً.
                 </p>
-            </div>
-        </div>
-
-        <!-- Bank Accounts Details -->
-        <div class="space-y-2">
-            <span class="text-xs font-bold text-slate-700 block">حسابات المنصة البنكية المعتمدة لسداد فواتير الشحن:</span>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                @foreach($bankAccounts as $bank)
-                    <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2 text-xs">
-                        <div class="flex justify-between items-center">
-                            <span class="font-bold text-slate-900">{{ $bank->bank_name }}</span>
-                            <span class="text-slate-500">{{ $bank->account_name }}</span>
-                        </div>
-                        <div class="font-mono text-amber-700 font-bold bg-white p-2 rounded-lg border text-left" dir="ltr">
-                            {{ $bank->iban }}
-                        </div>
-                    </div>
-                @endforeach
             </div>
         </div>
 
         @php
             $adminPhone = \App\Models\Setting::getValue('admin_whatsapp', '0500000000');
+            $waDigits = preg_replace('/[^0-9]/', '', $adminPhone);
+            if (str_starts_with($waDigits, '05') && strlen($waDigits) === 10) {
+                $waDigits = '966' . substr($waDigits, 1);
+            } elseif (str_starts_with($waDigits, '01') && strlen($waDigits) === 11) {
+                $waDigits = '20' . substr($waDigits, 1);
+            }
             $investor = auth()->user()->investor;
-            $whatsappMsg = "مرحباً إدارة البرج، أرغب في شحن محفظتي كمستثمر باسم: {$investor?->full_name} (رقم المستثمر: #INV-{$investor?->id}). يرجى إرسال فاتورة سداد بالمبلغ المطلوب.";
+            $whatsappMsg = "مرحباً إدارة منصة دارك، أرغب في شحن رصيد محفظتي كمستثمر باسم: {$investor?->full_name} (رقم المستثمر: #INV-{$investor?->id}). يرجى إرسال طريقة الدفع المناسبة.";
         @endphp
-        <div class="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 bg-emerald-50/50 p-4 rounded-xl border border-emerald-100">
+        <div class="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 bg-emerald-50/60 p-4 rounded-xl border border-emerald-200">
             <div class="flex items-center gap-2 text-xs text-emerald-900">
-                <i class="fa-brands fa-whatsapp text-lg text-emerald-600"></i>
-                <span>رقم واتساب إدارة البرج المالي: <strong class="font-mono" dir="ltr">{{ $adminPhone }}</strong></span>
+                <i class="fa-brands fa-whatsapp text-xl text-emerald-600"></i>
+                <span>تواصل مع واتساب الإدارة للشحن: <strong class="font-mono" dir="ltr">{{ $adminPhone }}</strong></span>
             </div>
 
-            <a href="https://wa.me/{{ preg_replace('/[^0-9]/', '', $adminPhone) }}?text={{ urlencode($whatsappMsg) }}" target="_blank"
+            <a href="https://wa.me/{{ $waDigits }}?text={{ urlencode($whatsappMsg) }}" target="_blank"
                 class="w-full sm:w-auto px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-xl text-xs transition flex items-center justify-center gap-2 shadow-md hover:shadow-lg">
                 <i class="fa-brands fa-whatsapp text-lg"></i>
-                <span>إرسال طلب شحن</span>
+                <span>تواصل عبر واتساب لشحن المحفظة</span>
             </a>
         </div>
     </div>

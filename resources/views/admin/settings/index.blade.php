@@ -457,71 +457,22 @@
     </script>
 
     <!-- Platform Bank Accounts Management -->
-    <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
-        <div class="flex items-center justify-between border-b pb-3">
-            <div>
-                <h3 class="font-bold text-sm text-slate-900 flex items-center gap-2">
-                    <i class="fa-solid fa-building-columns text-amber-500"></i>
-                    <span>الحسابات البنكية المعتمدة للتحويل (تظهر للنزلاء في الباركود)</span>
-                </h3>
-                <p class="text-[11px] text-slate-400 mt-0.5">الحسابات التي يقوم العميل بتحويل مبلغ الإيجار والتأمين إليها</p>
+    <div class="bg-emerald-50/70 rounded-2xl p-6 shadow-sm border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-lg flex-shrink-0">
+                <i class="fa-brands fa-whatsapp"></i>
             </div>
-            <button type="button" onclick="document.getElementById('addBankModal').classList.remove('hidden')" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition flex items-center gap-1">
-                <i class="fa-solid fa-plus"></i>
-                <span>إضافة حساب بنكي</span>
-            </button>
+            <div>
+                <h3 class="font-bold text-sm text-emerald-950">طريقة الشحن والدفع عبر واتساب الإدارة</h3>
+                <p class="text-xs text-emerald-800 mt-1 leading-relaxed">
+                    تم إيقاف عرض أرقام الآيبان (IBAN) داخل المنصة. يتواصل المستثمرون والعملاء مع رقم <strong>واتساب الإدارة</strong> المحدد في الإعدادات أعلاه لاستلام طريقة الدفع، وبعد التأكد تقوم الإدارة بإضافة المبلغ مباشرة من صفحة المستثمرين.
+                </p>
+            </div>
         </div>
-
-        <div class="space-y-3">
-            @forelse($bankAccounts as $bank)
-                <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
-                    <div>
-                        <div class="font-bold text-xs text-slate-900">{{ $bank->bank_name }} - {{ $bank->account_name }}</div>
-                        <div class="font-mono text-xs text-slate-600 mt-0.5" dir="ltr">{{ $bank->iban }}</div>
-                    </div>
-
-                    <form action="{{ route('admin.bank-accounts.destroy', $bank->id) }}" method="POST" onsubmit="return confirm('حذف هذا الحساب البنكي؟');">
-                        @csrf
-                        @method('DELETE')
-                        <button type="submit" class="p-2 text-rose-600 hover:bg-rose-50 rounded-lg transition" title="حذف">
-                            <i class="fa-solid fa-trash-can"></i>
-                        </button>
-                    </form>
-                </div>
-            @empty
-                <div class="p-4 text-center text-xs text-slate-400">لا توجد حسابات بنكية مضافة بعد.</div>
-            @endforelse
-        </div>
+        <a href="{{ route('admin.investors.index') }}" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition whitespace-nowrap text-center">
+            إضافة رصيد لمستثمر
+        </a>
     </div>
 
-</div>
-
-<!-- Modal: Add Bank Account -->
-<div id="addBankModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
-        <div class="flex items-center justify-between pb-2 border-b">
-            <h3 class="font-bold text-base text-slate-900">إضافة حساب بنكي معتمد</h3>
-            <button onclick="document.getElementById('addBankModal').classList.add('hidden')" class="text-slate-400 hover:text-slate-600">✕</button>
-        </div>
-        <form action="{{ route('admin.bank-accounts.store') }}" method="POST" class="space-y-4">
-            @csrf
-            <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">اسم البنك *</label>
-                <input type="text" name="bank_name" required placeholder="مثال: البنك الأهلي السعودي" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500">
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">اسم صاحب الحساب (المؤسسة أو الشركة) *</label>
-                <input type="text" name="account_name" required placeholder="مؤسسة أجنحة البرج الفندقية" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500">
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">رقم الآيبان IBAN *</label>
-                <input type="text" name="iban" required dir="ltr" placeholder="SA0000000000000000000000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500 text-left">
-            </div>
-            <div class="flex justify-end gap-2">
-                <button type="button" onclick="document.getElementById('addBankModal').classList.add('hidden')" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold">إلغاء</button>
-                <button type="submit" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-xl text-xs font-bold">إضافة الحساب</button>
-            </div>
-        </form>
-    </div>
 </div>
 @endsection
