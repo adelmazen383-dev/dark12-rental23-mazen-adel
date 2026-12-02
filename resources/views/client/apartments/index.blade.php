@@ -269,9 +269,9 @@
                                      onload="this.previousElementSibling && this.previousElementSibling.remove()"
                                      onerror="this.onerror=null; this.src='{{ asset('images/apartment-default.svg') }}'; this.previousElementSibling && this.previousElementSibling.remove();">
                             @elseif($coverVideo)
-                                <video src="{{ $videoUrl }}#t=0.1"
-                                       muted loop playsinline autoplay preload="metadata"
-                                       class="apartment-photo w-full h-full object-cover relative z-[1]"
+                                <video data-src="{{ $videoUrl }}#t=0.1"
+                                       muted playsinline preload="metadata"
+                                       class="js-lazy-card-video apartment-photo w-full h-full object-cover relative z-[1]"
                                        onloadeddata="this.previousElementSibling && this.previousElementSibling.remove()"></video>
                             @else
                                 <img src="{{ asset('images/apartment-default.svg') }}" 
@@ -401,8 +401,16 @@
             </button>
         </div>
 
-        <div class="bg-black flex items-center justify-center">
-            <video id="cardVideoPlayer" controls playsinline class="w-full max-h-[72vh] object-contain bg-black"></video>
+        <div class="bg-black flex items-center justify-center relative min-h-[260px]">
+            <div id="cardVideoSpinner" class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-amber-400 pointer-events-none">
+                <i class="fa-solid fa-spinner fa-spin text-3xl"></i>
+                <span class="text-xs font-bold text-slate-300">جاري تشغيل الفيديو...</span>
+            </div>
+            <video id="cardVideoPlayer" controls playsinline preload="auto"
+                   oncanplay="document.getElementById('cardVideoSpinner')?.classList.add('hidden')"
+                   onplaying="document.getElementById('cardVideoSpinner')?.classList.add('hidden')"
+                   onwaiting="document.getElementById('cardVideoSpinner')?.classList.remove('hidden')"
+                   class="w-full max-h-[72vh] object-contain bg-black relative z-[1]"></video>
         </div>
 
         <div class="flex items-center justify-between gap-3 px-4 py-3 bg-slate-950/80 border-t border-white/10">
@@ -423,6 +431,7 @@
     function openCardVideoModal(el) {
         const modal = document.getElementById('cardVideoModal');
         const player = document.getElementById('cardVideoPlayer');
+        const spinner = document.getElementById('cardVideoSpinner');
         const titleEl = document.getElementById('cardVideoTitle');
         const linkEl = document.getElementById('cardVideoDetailsLink');
         if (!modal || !player || !el) return;
@@ -430,9 +439,15 @@
         const videoUrl = el.getAttribute('data-video-url');
         if (!videoUrl) return;
 
+        // Pause any card preview video so 100% of bandwidth & hardware decoder serves the modal
+        document.querySelectorAll('.js-lazy-card-video').forEach((v) => {
+            try { v.pause(); } catch (_) {}
+        });
+
         titleEl.textContent = el.getAttribute('data-apt-title') || 'فيديو جولة الشقة';
         linkEl.setAttribute('href', el.getAttribute('data-apt-url') || '#');
 
+        if (spinner) spinner.classList.remove('hidden');
         player.src = videoUrl;
         player.currentTime = 0;
         modal.classList.remove('hidden');
@@ -448,15 +463,44 @@
     function closeCardVideoModal() {
         const modal = document.getElementById('cardVideoModal');
         const player = document.getElementById('cardVideoPlayer');
+        const spinner = document.getElementById('cardVideoSpinner');
         if (!modal || !player) return;
 
         player.pause();
         player.removeAttribute('src');
         player.load();
+        if (spinner) spinner.classList.add('hidden');
         modal.classList.add('hidden');
         modal.classList.remove('flex');
         document.body.style.overflow = '';
     }
+
+    // Lazy-load ONLY the first metadata frame of visible card videos (zero simultaneous full-video downloads!)
+    (function () {
+        const cardVideos = document.querySelectorAll('.js-lazy-card-video[data-src]');
+        if (!cardVideos.length) return;
+
+        const hydrateVideoThumb = (vid) => {
+            if (vid.dataset.hydrated) return;
+            vid.dataset.hydrated = '1';
+            vid.src = vid.dataset.src;
+            vid.load();
+        };
+
+        if ('IntersectionObserver' in window) {
+            const io = new IntersectionObserver((entries) => {
+                entries.forEach((entry) => {
+                    if (entry.isIntersecting) {
+                        hydrateVideoThumb(entry.target);
+                        io.unobserve(entry.target);
+                    }
+                });
+            }, { rootMargin: '180px 0px' });
+            cardVideos.forEach((v) => io.observe(v));
+        } else {
+            cardVideos.forEach(hydrateVideoThumb);
+        }
+    })();
 
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {

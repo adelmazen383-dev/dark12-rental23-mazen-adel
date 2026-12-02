@@ -177,8 +177,8 @@
                 @foreach($apartment->media as $med)
                     <div class="relative group rounded-xl overflow-hidden border border-slate-200 bg-slate-900">
                         @if($med->type === 'video')
-                            <video class="w-full h-36 object-cover" controls>
-                                <source src="{{ asset('storage/' . $med->file_path) }}">
+                            <video class="w-full h-36 object-cover" controls preload="metadata" playsinline>
+                                <source src="{{ asset('storage/' . $med->file_path) }}#t=0.1">
                             </video>
                         @else
                             <img src="{{ asset('storage/' . $med->file_path) }}" loading="lazy" decoding="async" class="w-full h-36 object-cover" onerror="this.onerror=null; this.src='{{ asset('images/apartment-default.svg') }}';">

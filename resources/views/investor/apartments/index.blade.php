@@ -36,7 +36,10 @@
                         @if($cover)
                             <img src="{{ asset('storage/' . $cover->file_path) }}" loading="lazy" decoding="async" class="w-full h-full object-cover" onerror="this.onerror=null; this.src='{{ asset('images/apartment-default.svg') }}';">
                         @elseif($coverVideo)
-                            <video src="{{ asset('storage/' . $coverVideo->file_path) }}#t=0.1" muted loop playsinline autoplay preload="metadata" class="w-full h-full object-cover"></video>
+                            <video src="{{ asset('storage/' . $coverVideo->file_path) }}#t=0.1" muted playsinline preload="metadata" class="w-full h-full object-cover"></video>
+                            <span class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                <span class="w-10 h-10 rounded-full bg-slate-950/65 text-white flex items-center justify-center"><i class="fa-solid fa-play text-xs"></i></span>
+                            </span>
                         @else
                             <img src="{{ asset('images/apartment-default.svg') }}" loading="lazy" decoding="async" class="w-full h-full object-cover">
                         @endif
