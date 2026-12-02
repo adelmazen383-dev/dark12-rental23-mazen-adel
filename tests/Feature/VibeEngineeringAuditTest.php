@@ -510,11 +510,11 @@ class VibeEngineeringAuditTest extends TestCase
             'sort_order' => 99,
         ]);
 
-        // Client homepage card must show lazy first-frame <video> (WITHOUT heavy autoplay!) and direct popup video modal trigger
+        // Client homepage card must show zero-socket video poster extractor (no idle <video> socket starvation) and direct popup video modal trigger
         $homeHtml = $this->get('/')->assertStatus(200)->getContent();
-        $this->assertStringContainsString('<video data-src="', $homeHtml);
-        $this->assertStringContainsString('apartments/videos/tour_v901.mp4#t=0.1', $homeHtml);
-        $this->assertStringContainsString('preload="metadata"', $homeHtml);
+        $this->assertStringContainsString('data-video-thumb="', $homeHtml);
+        $this->assertStringContainsString('apartments/videos/tour_v901.mp4', $homeHtml);
+        $this->assertStringContainsString('DarakVideoThumbQueue', $homeHtml);
         $this->assertStringNotContainsString('loop playsinline autoplay', $homeHtml);
         $this->assertStringContainsString('openCardVideoModal(this)', $homeHtml);
         $this->assertStringContainsString('id="cardVideoModal"', $homeHtml);

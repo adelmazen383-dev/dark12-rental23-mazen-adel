@@ -269,10 +269,15 @@
                                      onload="this.previousElementSibling && this.previousElementSibling.remove()"
                                      onerror="this.onerror=null; this.src='{{ asset('images/apartment-default.svg') }}'; this.previousElementSibling && this.previousElementSibling.remove();">
                             @elseif($coverVideo)
-                                <video data-src="{{ $videoUrl }}#t=0.1"
-                                       muted playsinline preload="metadata"
-                                       class="js-lazy-card-video apartment-photo w-full h-full object-cover relative z-[1]"
-                                       onloadeddata="this.previousElementSibling && this.previousElementSibling.remove()"></video>
+                                <div class="w-full h-full bg-gradient-to-br from-slate-900 via-slate-800 to-amber-950/60 relative z-[1] flex items-center justify-center">
+                                    <img data-video-thumb="{{ $videoUrl }}"
+                                         alt="معاينة فيديو شقة {{ $apt->apartment_number }}"
+                                         class="js-video-poster hidden w-full h-full object-cover absolute inset-0 transition-opacity duration-300">
+                                    <div class="js-video-placeholder text-center text-slate-400/70 select-none pointer-events-none">
+                                        <i class="fa-solid fa-film text-3xl mb-1 block text-amber-400/40"></i>
+                                        <span class="text-[11px] font-bold text-slate-300/80">جولة فيديو للشقة</span>
+                                    </div>
+                                </div>
                             @else
                                 <img src="{{ asset('images/apartment-default.svg') }}" 
                                      alt="شقة {{ $apt->apartment_number }}" 
@@ -402,14 +407,15 @@
         </div>
 
         <div class="bg-black flex items-center justify-center relative min-h-[260px]">
-            <div id="cardVideoSpinner" class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-amber-400 pointer-events-none">
+            <div id="cardVideoSpinner" class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-amber-400 pointer-events-none z-[2]">
                 <i class="fa-solid fa-spinner fa-spin text-3xl"></i>
-                <span class="text-xs font-bold text-slate-300">جاري تشغيل الفيديو...</span>
+                <span class="text-xs font-bold text-slate-300">جاري تحميل الفيديو...</span>
             </div>
             <video id="cardVideoPlayer" controls playsinline preload="auto"
+                   onloadeddata="document.getElementById('cardVideoSpinner')?.classList.add('hidden')"
                    oncanplay="document.getElementById('cardVideoSpinner')?.classList.add('hidden')"
                    onplaying="document.getElementById('cardVideoSpinner')?.classList.add('hidden')"
-                   onwaiting="document.getElementById('cardVideoSpinner')?.classList.remove('hidden')"
+                   onerror="document.getElementById('cardVideoSpinner')?.classList.add('hidden')"
                    class="w-full max-h-[72vh] object-contain bg-black relative z-[1]"></video>
         </div>
 
@@ -428,6 +434,135 @@
 </div>
 
 <script>
+    // Sequential single-socket video poster extractor (NEVER holds >1 HTTP connection, instantly aborts on play!)
+    const DarakVideoThumbQueue = (function () {
+        const queue = [];
+        let activeVideo = null;
+        let activeTimer = null;
+        let running = false;
+        let pausedForPlayback = false;
+
+        function releaseActive() {
+            if (activeTimer) {
+                clearTimeout(activeTimer);
+                activeTimer = null;
+            }
+            if (activeVideo) {
+                try {
+                    activeVideo.onloadeddata = null;
+                    activeVideo.onseeked = null;
+                    activeVideo.onerror = null;
+                    activeVideo.pause();
+                    activeVideo.removeAttribute('src');
+                    activeVideo.load();
+                } catch (_) {}
+                activeVideo = null;
+            }
+        }
+
+        function applyPoster(imgEl, dataUrl) {
+            imgEl.src = dataUrl;
+            imgEl.classList.remove('hidden');
+            const holder = imgEl.parentElement?.querySelector('.js-video-placeholder');
+            if (holder) holder.classList.add('hidden');
+            const sk = imgEl.closest('.image-container')?.querySelector('.js-img-skeleton');
+            if (sk) sk.remove();
+        }
+
+        function processNext() {
+            if (pausedForPlayback || running) return;
+            const imgEl = queue.shift();
+            if (!imgEl) return;
+
+            const url = imgEl.getAttribute('data-video-thumb');
+            if (!url) {
+                processNext();
+                return;
+            }
+
+            // Instant zero-byte hit from sessionStorage if captured earlier
+            const cacheKey = 'darak_vthumb:' + url;
+            try {
+                const cached = sessionStorage.getItem(cacheKey);
+                if (cached) {
+                    applyPoster(imgEl, cached);
+                    processNext();
+                    return;
+                }
+            } catch (_) {}
+
+            running = true;
+            const vid = document.createElement('video');
+            vid.muted = true;
+            vid.playsInline = true;
+            vid.preload = 'metadata';
+            vid.crossOrigin = 'anonymous';
+            activeVideo = vid;
+
+            const finish = () => {
+                releaseActive();
+                running = false;
+                if (!pausedForPlayback) {
+                    setTimeout(processNext, 80);
+                }
+            };
+
+            const captureFrame = () => {
+                try {
+                    if (vid.videoWidth > 0 && vid.videoHeight > 0) {
+                        const scale = Math.min(1, 480 / vid.videoWidth);
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.max(1, Math.round(vid.videoWidth * scale));
+                        canvas.height = Math.max(1, Math.round(vid.videoHeight * scale));
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+                        const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+                        if (dataUrl && dataUrl.length > 200) {
+                            applyPoster(imgEl, dataUrl);
+                            try { sessionStorage.setItem(cacheKey, dataUrl); } catch (_) {}
+                        }
+                    }
+                } catch (_) {}
+                finish();
+            };
+
+            vid.onloadeddata = () => {
+                if (vid.readyState >= 2) {
+                    try {
+                        vid.currentTime = Math.min(0.2, (vid.duration || 1) * 0.05);
+                    } catch (_) {
+                        captureFrame();
+                    }
+                }
+            };
+            vid.onseeked = captureFrame;
+            vid.onerror = finish;
+
+            // Never wait more than 4s for a single thumbnail
+            activeTimer = setTimeout(finish, 4000);
+            vid.src = url;
+            vid.load();
+        }
+
+        return {
+            enqueue(imgEl) {
+                const sk = imgEl.closest('.image-container')?.querySelector('.js-img-skeleton');
+                if (sk) sk.remove();
+                queue.push(imgEl);
+                processNext();
+            },
+            pauseAndAbort() {
+                pausedForPlayback = true;
+                releaseActive();
+                running = false;
+            },
+            resume() {
+                pausedForPlayback = false;
+                processNext();
+            }
+        };
+    })();
+
     function openCardVideoModal(el) {
         const modal = document.getElementById('cardVideoModal');
         const player = document.getElementById('cardVideoPlayer');
@@ -439,24 +574,30 @@
         const videoUrl = el.getAttribute('data-video-url');
         if (!videoUrl) return;
 
-        // Pause any card preview video so 100% of bandwidth & hardware decoder serves the modal
-        document.querySelectorAll('.js-lazy-card-video').forEach((v) => {
-            try { v.pause(); } catch (_) {}
-        });
+        // Immediately abort any thumbnail fetch so 100% of HTTP sockets & bandwidth serve THIS video
+        DarakVideoThumbQueue.pauseAndAbort();
 
         titleEl.textContent = el.getAttribute('data-apt-title') || 'فيديو جولة الشقة';
         linkEl.setAttribute('href', el.getAttribute('data-apt-url') || '#');
 
         if (spinner) spinner.classList.remove('hidden');
+
+        player.pause();
+        player.removeAttribute('src');
+        player.load();
         player.src = videoUrl;
-        player.currentTime = 0;
+        player.load();
+
         modal.classList.remove('hidden');
         modal.classList.add('flex');
         document.body.style.overflow = 'hidden';
 
         const playPromise = player.play();
         if (playPromise && typeof playPromise.catch === 'function') {
-            playPromise.catch(() => {});
+            playPromise.catch(() => {
+                // On strict mobile policies where autoplay-with-sound is blocked, hide spinner so user taps play cleanly
+                if (spinner) spinner.classList.add('hidden');
+            });
         }
     }
 
@@ -473,33 +614,15 @@
         modal.classList.add('hidden');
         modal.classList.remove('flex');
         document.body.style.overflow = '';
+
+        DarakVideoThumbQueue.resume();
     }
 
-    // Lazy-load ONLY the first metadata frame of visible card videos (zero simultaneous full-video downloads!)
+    // Hydrate video card thumbnails sequentially (1 socket at a time, cached in sessionStorage)
     (function () {
-        const cardVideos = document.querySelectorAll('.js-lazy-card-video[data-src]');
-        if (!cardVideos.length) return;
-
-        const hydrateVideoThumb = (vid) => {
-            if (vid.dataset.hydrated) return;
-            vid.dataset.hydrated = '1';
-            vid.src = vid.dataset.src;
-            vid.load();
-        };
-
-        if ('IntersectionObserver' in window) {
-            const io = new IntersectionObserver((entries) => {
-                entries.forEach((entry) => {
-                    if (entry.isIntersecting) {
-                        hydrateVideoThumb(entry.target);
-                        io.unobserve(entry.target);
-                    }
-                });
-            }, { rootMargin: '180px 0px' });
-            cardVideos.forEach((v) => io.observe(v));
-        } else {
-            cardVideos.forEach(hydrateVideoThumb);
-        }
+        const posters = document.querySelectorAll('.js-video-poster[data-video-thumb]');
+        if (!posters.length) return;
+        posters.forEach((imgEl) => DarakVideoThumbQueue.enqueue(imgEl));
     })();
 
     document.addEventListener('keydown', function (e) {
